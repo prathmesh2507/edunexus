@@ -1,29 +1,29 @@
 # backend/app.py
-import os
 from flask import Flask, jsonify
-from flask_pymongo import PyMongo
-from dotenv import load_dotenv
 from flask_cors import CORS
+from config.settings import Config
+from database.connection import init_db
+from utils.logger import log_event
 
-load_dotenv()
+def create_app():
+    app = Flask(__name__)
+    CORS(app)
+    app.config.from_object(Config)
 
-app = Flask(__name__)
-CORS(app)
+    # Initialize DB
+    mongo = init_db(app)
+    
+    # Import and register routes
+    from routes.auth_routes import auth_bp
+    app.register_blueprint(auth_bp, url_prefix="/api/auth")
 
-app.config["MONGO_URI"] = os.getenv("MONGO_URI")
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY")
-app.config["JWT_SECRET_KEY"] = os.getenv("JWT_SECRET_KEY")
+    @app.route("/ping")
+    def ping():
+        log_event("Health check endpoint called")
+        return jsonify({"status": "ok", "message": "EduNexus backend is running"}), 200
 
-mongo = PyMongo(app)  # provides mongo.db
-
-@app.route("/ping", methods=["GET"])
-def ping():
-    try:
-        # try a simple DB call
-        db_names = mongo.cx.list_database_names()
-        return jsonify({"status": "ok", "mongo_databases": db_names}), 200
-    except Exception as e:
-        return jsonify({"status": "error", "message": str(e)}), 500
+    return app
 
 if __name__ == "__main__":
-    app.run(debug=True, host="0.0.0.0", port=5000)
+    app = create_app()
+    app.run(debug=True, port=5000)
