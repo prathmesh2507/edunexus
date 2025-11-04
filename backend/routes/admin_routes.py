@@ -1,0 +1,476 @@
+# backend/routes/admin_routes.py
+from flask import Blueprint, request, jsonify, send_file
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from extensions import mongo
+from middleware.auth_middleware import role_required
+from datetime import datetime
+from bson import ObjectId
+import io, json, random, string
+
+# utilities from your project
+from utils.id_generator import generate_unique_id
+from utils.security import hash_password
+
+# try to import reportlab for PDF export, optional
+try:
+    from reportlab.lib.pagesizes import letter
+    from reportlab.pdfgen import canvas
+    REPORTLAB_AVAILABLE = True
+except Exception:
+    REPORTLAB_AVAILABLE = False
+
+admin_bp = Blueprint("admin_bp", __name__)
+
+
+# -------------------------
+# Helpers
+# -------------------------
+def get_admin_department_key(user_id):
+    """
+    Find the department_key where this admin is assigned.
+    Assumes manager assigned admin by setting departments.assigned_admin = user_id
+    Returns department_key (str) or None.
+    """
+    dept = mongo.db.departments.find_one({"assigned_admin": user_id})
+    return dept.get("department_key") if dept else None
+
+
+def resolve_department_key_from_request(data, admin_user_id):
+    """
+    Accept department_key in data; if missing, try to get admin's assigned department_key.
+    """
+    department_key = data.get("department_key")
+    if department_key:
+        return department_key
+    return get_admin_department_key(admin_user_id)
+
+
+# -------------------------
+# Admin Dashboard (scoped)
+# -------------------------
+@admin_bp.route("/dashboard", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def admin_dashboard():
+    jwt_sub = get_jwt_identity()  # this is the user_id string
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+    if not dept_key:
+        return jsonify({"msg": "No department assigned to this admin"}), 403
+
+    total_students = mongo.db.users.count_documents({"role": "Student", "department_key": dept_key})
+    total_teachers = mongo.db.users.count_documents({"role": "Teacher", "department_key": dept_key})
+    total_courses = mongo.db.courses.count_documents({"department_key": dept_key})
+    pending_requests = mongo.db.update_requests.count_documents({"department_key": dept_key, "status": "Pending"})
+    years_sems = list(mongo.db.years_sems.find({"department_key": dept_key}, {'_id': 0}))
+
+    # attendance overview placeholder (to be calculated using attendance collection when exists)
+    attendance_avg = mongo.db.attendance.aggregate([
+        {"$match": {"department_key": dept_key}},
+        {"$group": {"_id": None, "avg": {"$avg": "$present_percent"}}}
+    ])
+    attendance_avg_val = None
+    try:
+        attendance_avg_val = list(attendance_avg)[0]['avg']
+    except Exception:
+        attendance_avg_val = None
+
+    stats = {
+        "department_key": dept_key,
+        "total_students": total_students,
+        "total_teachers": total_teachers,
+        "total_courses": total_courses,
+        "pending_requests": pending_requests,
+        "attendance_avg": attendance_avg_val,
+        "years_sems": years_sems
+    }
+    return jsonify({"status": "ok", "stats": stats}), 200
+
+
+# -------------------------
+# Create Year/Sem (Admin-scoped)
+# -------------------------
+@admin_bp.route("/create-year-sem", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def admin_create_year_sem():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    data = request.get_json() or {}
+    name = data.get("name")
+    type_ = data.get("type", "year")  # 'year' or 'sem'
+    start_month = data.get("start_month")  # e.g., "July 2025"
+    end_month = data.get("end_month")
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not department_key:
+        return jsonify({"msg": "department_key missing and admin has no assigned department"}), 400
+    if not name or type_ not in ("year", "sem"):
+        return jsonify({"msg": "Invalid name or type"}), 422
+
+    department = mongo.db.departments.find_one({"department_key": department_key})
+    if not department:
+        return jsonify({"msg": "Invalid department_key"}), 404
+
+    year_sem = {
+        "department_key": department_key,
+        "name": name,
+        "type": type_,
+        "start_month": start_month,
+        "end_month": end_month,
+        "created_at": datetime.utcnow()
+    }
+    mongo.db.years_sems.insert_one(year_sem)
+    mongo.db.logs.insert_one({
+        "action": f"{type_.capitalize()} Created (Admin)",
+        "department_key": department_key,
+        "name": name,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": f'{type_.capitalize()} "{name}" created', "data": year_sem}), 201
+
+
+# -------------------------
+# Create Course / Subject
+# -------------------------
+@admin_bp.route("/create-course", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def create_course():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    data = request.get_json() or {}
+    name = data.get("course_name")
+    code = data.get("code")
+    year_sem_name = data.get("year_sem_name")  # optional
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not department_key or not name:
+        return jsonify({"msg": "department_key and course_name required"}), 422
+
+    # generate a short course_id
+    course_id = "CRS-" + ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    course = {
+        "course_id": course_id,
+        "name": name,
+        "code": code,
+        "department_key": department_key,
+        "year_sem_name": year_sem_name,
+        "created_at": datetime.utcnow()
+    }
+    mongo.db.courses.insert_one(course)
+    mongo.db.logs.insert_one({
+        "action": "Course Created",
+        "course_id": course_id,
+        "department_key": department_key,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Course created", "course": course}), 201
+
+
+# -------------------------
+# Assign Teacher to Course
+# -------------------------
+@admin_bp.route("/assign-teacher", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def assign_teacher():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    data = request.get_json() or {}
+    teacher_id = data.get("teacher_id")
+    course_id = data.get("course_id")
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not (teacher_id and course_id and department_key):
+        return jsonify({"msg": "teacher_id, course_id, and department_key required"}), 422
+
+    teacher = mongo.db.users.find_one({"user_id": teacher_id, "role": "Teacher"})
+    if not teacher:
+        return jsonify({"msg": "Invalid teacher_id"}), 404
+
+    course = mongo.db.courses.find_one({"course_id": course_id, "department_key": department_key})
+    if not course:
+        return jsonify({"msg": "Invalid course_id for this department"}), 404
+
+    assignment = {
+        "teacher_id": teacher_id,
+        "course_id": course_id,
+        "department_key": department_key,
+        "assigned_at": datetime.utcnow()
+    }
+    mongo.db.teacher_assignments.insert_one(assignment)
+    mongo.db.logs.insert_one({
+        "action": "Teacher Assigned",
+        "teacher_id": teacher_id,
+        "course_id": course_id,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Teacher assigned to course", "assignment": assignment}), 200
+
+
+# -------------------------
+# Create Student (Admin)
+# -------------------------
+@admin_bp.route("/create-student", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def create_student():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    data = request.get_json() or {}
+    full_name = data.get("full_name")
+    email = data.get("email")
+    password = data.get("password", "changeme123")  # default password
+    year_sem_name = data.get("year_sem_name")
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not (full_name and email and department_key):
+        return jsonify({"msg": "full_name, email and department_key required"}), 422
+
+    # check unique email
+    if mongo.db.users.find_one({"email": email}):
+        return jsonify({"msg": "Email already exists"}), 400
+
+    user_id = generate_unique_id(full_name)
+    hashed_pw = hash_password(password)
+
+    student_doc = {
+        "user_id": user_id,
+        "full_name": full_name,
+        "email": email,
+        "password": hashed_pw,
+        "role": "Student",
+        "department_key": department_key,
+        "year_sem_name": year_sem_name,
+        "created_at": datetime.utcnow(),
+        "is_active": True
+    }
+    mongo.db.users.insert_one(student_doc)
+    mongo.db.logs.insert_one({
+        "action": "Student Created",
+        "user_id": user_id,
+        "department_key": department_key,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Student created", "student": {"user_id": user_id, "full_name": full_name, "email": email}}), 201
+
+
+# -------------------------
+# Approve / Reject Update Requests
+# -------------------------
+@admin_bp.route("/update-requests", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def list_update_requests():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    department_key = get_admin_department_key(admin_user_id)
+    reqs = list(mongo.db.update_requests.find({"department_key": department_key, "status": "Pending"}, {'_id': 0}))
+    return jsonify({"count": len(reqs), "requests": reqs}), 200
+
+
+@admin_bp.route("/approve-request", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def approve_request():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    data = request.get_json() or {}
+    request_id = data.get("request_id")
+    if not request_id:
+        return jsonify({"msg": "request_id required"}), 422
+
+    req = mongo.db.update_requests.find_one({"request_id": request_id})
+    if not req:
+        return jsonify({"msg": "Invalid request_id"}), 404
+
+    # apply changes (assumes req contains 'target_collection' and 'changes' dict)
+    changes = req.get("changes", {})
+    target_user_id = req.get("requester_id")
+
+    # Example: patch user document
+    if req.get("type") == "profile_update":
+        mongo.db.users.update_one({"user_id": target_user_id}, {"$set": changes})
+
+    mongo.db.update_requests.update_one({"request_id": request_id}, {"$set": {"status": "Approved", "approved_by": admin_user_id, "approved_at": datetime.utcnow()}})
+    mongo.db.logs.insert_one({
+        "action": "Request Approved",
+        "request_id": request_id,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Request approved"}), 200
+
+
+@admin_bp.route("/reject-request", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def reject_request():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    data = request.get_json() or {}
+    request_id = data.get("request_id")
+    reason = data.get("reason", "")
+
+    if not request_id:
+        return jsonify({"msg": "request_id required"}), 422
+
+    req = mongo.db.update_requests.find_one({"request_id": request_id})
+    if not req:
+        return jsonify({"msg": "Invalid request_id"}), 404
+
+    mongo.db.update_requests.update_one({"request_id": request_id}, {"$set": {"status": "Rejected", "rejected_by": admin_user_id, "rejected_at": datetime.utcnow(), "rejected_reason": reason}})
+    mongo.db.logs.insert_one({
+        "action": "Request Rejected",
+        "request_id": request_id,
+        "by": admin_user_id,
+        "reason": reason,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Request rejected"}), 200
+
+
+# -------------------------
+# Promote Students (bulk)
+# -------------------------
+@admin_bp.route("/promote-students", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def promote_students():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    data = request.get_json() or {}
+    from_year_name = data.get("from_year_name")
+    to_year_name = data.get("to_year_name")
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not (from_year_name and to_year_name and department_key):
+        return jsonify({"msg": "from_year_name, to_year_name and department_key required"}), 422
+
+    # update all student user docs in that dept & from_year_name
+    res = mongo.db.users.update_many(
+        {"role": "Student", "department_key": department_key, "year_sem_name": from_year_name},
+        {"$set": {"year_sem_name": to_year_name, "updated_at": datetime.utcnow()}}
+    )
+    mongo.db.logs.insert_one({
+        "action": "Promote Students",
+        "from": from_year_name,
+        "to": to_year_name,
+        "count": res.modified_count,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": f"Promoted {res.modified_count} students from {from_year_name} to {to_year_name}"}), 200
+
+
+# -------------------------
+# Reports / Export (PDF if available)
+# -------------------------
+@admin_bp.route("/reports/export", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def export_report():
+    # scope by admin's department
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    department_key = get_admin_department_key(admin_user_id)
+    if not department_key:
+        return jsonify({"msg": "Admin has no assigned department"}), 403
+
+    # gather summary data
+    students = list(mongo.db.users.find({"role": "Student", "department_key": department_key}, {"_id": 0, "password": 0}))
+    teachers = list(mongo.db.users.find({"role": "Teacher", "department_key": department_key}, {"_id": 0, "password": 0}))
+    courses = list(mongo.db.courses.find({"department_key": department_key}, {"_id": 0}))
+    years_sems = list(mongo.db.years_sems.find({"department_key": department_key}, {"_id": 0}))
+
+    report_data = {
+        "department_key": department_key,
+        "generated_at": datetime.utcnow().isoformat(),
+        "students_count": len(students),
+        "teachers_count": len(teachers),
+        "courses_count": len(courses),
+        "years_sems": years_sems,
+    }
+
+    # Try PDF if reportlab available
+    if REPORTLAB_AVAILABLE:
+        buffer = io.BytesIO()
+        p = canvas.Canvas(buffer, pagesize=letter)
+        p.setFont("Helvetica", 12)
+        p.drawString(30, 750, f"Department Report - {department_key}")
+        p.drawString(30, 735, f"Generated: {report_data['generated_at']}")
+        p.drawString(30, 710, f"Students: {report_data['students_count']}")
+        p.drawString(30, 695, f"Teachers: {report_data['teachers_count']}")
+        p.drawString(30, 680, f"Courses: {report_data['courses_count']}")
+        y = 660
+        p.drawString(30, y, "Years / Semesters:")
+        for ys in years_sems:
+            y -= 15
+            p.drawString(40, y, f"- {ys.get('name')} ({ys.get('type')}) {ys.get('start_month','')} to {ys.get('end_month','')}")
+            if y < 80:
+                p.showPage()
+                y = 750
+        p.showPage()
+        p.save()
+        buffer.seek(0)
+        return send_file(buffer, as_attachment=True, download_name=f"{department_key}_report.pdf", mimetype="application/pdf")
+
+    # fallback: return JSON
+    return jsonify({"status": "ok", "report": report_data, "students": students[:50], "courses": courses}), 200
+
+
+# -------------------------
+# Admin <-> Teacher messaging (simpler)
+# -------------------------
+@admin_bp.route("/messages/send", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def send_message():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    data = request.get_json() or {}
+    to_user_id = data.get("to_user_id")
+    subject = data.get("subject", "")
+    body = data.get("body", "")
+
+    if not (to_user_id and body):
+        return jsonify({"msg": "to_user_id and body required"}), 422
+
+    # store a simple message document
+    msg = {
+        "from_user_id": admin_user_id,
+        "to_user_id": to_user_id,
+        "subject": subject,
+        "body": body,
+        "status": "unread",
+        "sent_at": datetime.utcnow()
+    }
+    mongo.db.messages.insert_one(msg)
+    mongo.db.logs.insert_one({
+        "action": "Message Sent",
+        "from": admin_user_id,
+        "to": to_user_id,
+        "subject": subject,
+        "timestamp": datetime.utcnow()
+    })
+    return jsonify({"status": "ok", "msg": "Message sent"}), 201
+
+
+@admin_bp.route("/messages/inbox", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def messages_inbox():
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    messages = list(mongo.db.messages.find({"to_user_id": admin_user_id}, {"_id": 0}).sort("sent_at", -1).limit(50))
+    return jsonify({"count": len(messages), "messages": messages}), 200

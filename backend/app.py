@@ -1,29 +1,37 @@
-# backend/app.py
 from flask import Flask, jsonify
 from flask_cors import CORS
-from config.settings import Config
-from database.connection import init_db
-from utils.logger import log_event
+from config import Config
+from extensions import mongo, bcrypt, jwt  # ✅ import from extensions
 
 def create_app():
     app = Flask(__name__)
-    CORS(app)
     app.config.from_object(Config)
+    CORS(app)
 
-    # Initialize DB
-    mongo = init_db(app)
-    
-    # Import and register routes
+    # Initialize all extensions
+    bcrypt.init_app(app)
+    jwt.init_app(app)
+    mongo.init_app(app)
+
+    # Import blueprints *after* initializing extensions
+    from routes.manager_routes import manager_bp
     from routes.auth_routes import auth_bp
-    app.register_blueprint(auth_bp, url_prefix="/api/auth")
+    from routes.admin_routes import admin_bp
+
+
+
+    app.register_blueprint(manager_bp, url_prefix="/manager")
+    app.register_blueprint(auth_bp, url_prefix="/auth")
+    app.register_blueprint(admin_bp, url_prefix="/admin")
+
+
 
     @app.route("/ping")
     def ping():
-        log_event("Health check endpoint called")
-        return jsonify({"status": "ok", "message": "EduNexus backend is running"}), 200
+        return jsonify({"status": "ok", "message": "EduNexus backend running"}), 200
 
     return app
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(debug=True, port=5000)
+    app.run(debug=True)

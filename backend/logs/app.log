@@ -1,0 +1,48 @@
+2025-11-01 21:25:55,107 - INFO -  * Detected change in 'C:\\Users\\Asus\\Desktop\\edunexus\\backend\\middleware\\auth_middleware.py', reloading
+2025-11-01 21:25:55,502 - INFO -  * Restarting with stat
+2025-11-01 21:25:56,339 - WARNING -  * Debugger is active!
+2025-11-01 21:25:56,346 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:35:06,628 - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5000
+2025-11-01 21:35:06,629 - INFO - [33mPress CTRL+C to quit[0m
+2025-11-01 21:35:06,631 - INFO -  * Restarting with stat
+2025-11-01 21:35:07,349 - WARNING -  * Debugger is active!
+2025-11-01 21:35:07,356 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:35:11,746 - INFO - New user registered: Prathmesh_manager (Manager)
+2025-11-01 21:35:11,746 - INFO - 127.0.0.1 - - [01/Nov/2025 21:35:11] "[35m[1mPOST /api/auth/register HTTP/1.1[0m" 201 -
+2025-11-01 21:36:26,780 - INFO - 127.0.0.1 - - [01/Nov/2025 21:36:26] "[33mPOST /api/auth/login HTTP/1.1[0m" 404 -
+2025-11-01 21:37:32,169 - INFO - User logged in: Prathmesh_manager
+2025-11-01 21:37:32,169 - INFO - 127.0.0.1 - - [01/Nov/2025 21:37:32] "POST /api/auth/login HTTP/1.1" 200 -
+2025-11-01 21:39:46,122 - INFO - 127.0.0.1 - - [01/Nov/2025 21:39:46] "[31m[1mPOST /api/manager/dashboard HTTP/1.1[0m" 405 -
+2025-11-01 21:40:53,480 - INFO - 127.0.0.1 - - [01/Nov/2025 21:40:53] "[31m[1mPOST /api/manager/dashboard HTTP/1.1[0m" 405 -
+2025-11-01 21:41:21,294 - INFO - 127.0.0.1 - - [01/Nov/2025 21:41:21] "[31m[1mGET /api/manager/dashboard HTTP/1.1[0m" 401 -
+2025-11-01 21:41:45,414 - INFO - 127.0.0.1 - - [01/Nov/2025 21:41:45] "[31m[1mGET /api/manager/dashboard HTTP/1.1[0m" 401 -
+2025-11-01 21:45:26,982 - INFO -  * Detected change in 'C:\\Users\\Asus\\Desktop\\edunexus\\backend\\utils\\jwt_helper.py', reloading
+2025-11-01 21:45:27,363 - INFO -  * Restarting with stat
+2025-11-01 21:45:28,323 - WARNING -  * Debugger is active!
+2025-11-01 21:45:28,330 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:45:45,885 - INFO -  * Detected change in 'C:\\Users\\Asus\\Desktop\\edunexus\\backend\\middleware\\auth_middleware.py', reloading
+2025-11-01 21:45:46,028 - INFO -  * Restarting with stat
+2025-11-01 21:45:46,808 - WARNING -  * Debugger is active!
+2025-11-01 21:45:46,815 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:46:00,809 - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on http://127.0.0.1:5000
+2025-11-01 21:46:00,809 - INFO - [33mPress CTRL+C to quit[0m
+2025-11-01 21:46:00,811 - INFO -  * Restarting with stat
+2025-11-01 21:46:01,531 - WARNING -  * Debugger is active!
+2025-11-01 21:46:01,537 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:46:31,583 - INFO - 127.0.0.1 - - [01/Nov/2025 21:46:31] "[31m[1mGET /api/manager/dashboard HTTP/1.1[0m" 401 -
+2025-11-01 21:47:59,120 - INFO - User logged in: Prathmesh_manager
+2025-11-01 21:47:59,121 - INFO - 127.0.0.1 - - [01/Nov/2025 21:47:59] "POST /api/auth/login HTTP/1.1" 200 -
+2025-11-01 21:48:43,914 - INFO - 127.0.0.1 - - [01/Nov/2025 21:48:43] "GET /api/manager/dashboard HTTP/1.1" 200 -
+2025-11-01 21:50:18,260 - INFO - New user registered: neha_teacher (Teacher)
+2025-11-01 21:50:18,261 - INFO - 127.0.0.1 - - [01/Nov/2025 21:50:18] "[35m[1mPOST /api/auth/register HTTP/1.1[0m" 201 -
+2025-11-01 21:51:02,944 - INFO - User logged in: neha_teacher
+2025-11-01 21:51:02,944 - INFO - 127.0.0.1 - - [01/Nov/2025 21:51:02] "POST /api/auth/login HTTP/1.1" 200 -
+2025-11-01 21:51:42,397 - INFO - 127.0.0.1 - - [01/Nov/2025 21:51:42] "[31m[1mGET /api/manager/dashboard HTTP/1.1[0m" 403 -
+2025-11-01 21:56:13,448 - INFO -  * Detected change in 'C:\\Users\\Asus\\Desktop\\edunexus\\backend\\models\\manager_models.py', reloading
+2025-11-01 21:56:14,033 - INFO -  * Restarting with stat
+2025-11-01 21:56:14,790 - WARNING -  * Debugger is active!
+2025-11-01 21:56:14,797 - INFO -  * Debugger PIN: 218-202-203
+2025-11-01 21:56:49,917 - INFO -  * Detected change in 'C:\\Users\\Asus\\Desktop\\edunexus\\backend\\routes\\manager_routes.py', reloading
+2025-11-01 21:56:50,020 - INFO -  * Restarting with stat

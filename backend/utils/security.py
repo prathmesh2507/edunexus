@@ -1,8 +1,12 @@
 # backend/utils/security.py
-from passlib.hash import bcrypt
+from flask_bcrypt import Bcrypt
+
+bcrypt = Bcrypt()
 
 def hash_password(password: str) -> str:
-    return bcrypt.hash(password)
+    """Hashes a plain text password"""
+    return bcrypt.generate_password_hash(password).decode('utf-8')
 
 def verify_password(password: str, hashed: str) -> bool:
-    return bcrypt.verify(password, hashed)
+    """Verifies a plain password against the hash"""
+    return bcrypt.check_password_hash(hashed, password)
