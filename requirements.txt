@@ -1,1 +1,1 @@
-pip install flask flask-pymongo pymongo python-dotenv flask-jwt-extended passlib flask-cors flask-mail
+pip install flask flask-pymongo pymongo python-dotenv flask-jwt-extended passlib flask-cors flask-mail reportlab

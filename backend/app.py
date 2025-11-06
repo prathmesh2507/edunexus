@@ -17,13 +17,15 @@ def create_app():
     from routes.manager_routes import manager_bp
     from routes.auth_routes import auth_bp
     from routes.admin_routes import admin_bp
-
+    from routes.teacher_routes import teacher_bp
+    from routes.student_routes import student_bp
 
 
     app.register_blueprint(manager_bp, url_prefix="/manager")
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(admin_bp, url_prefix="/admin")
-
+    app.register_blueprint(teacher_bp, url_prefix="/teacher")
+    app.register_blueprint(student_bp, url_prefix="/student")
 
 
     @app.route("/ping")

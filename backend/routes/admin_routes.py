@@ -180,8 +180,9 @@ def create_course():
 @jwt_required()
 @role_required("Admin")
 def assign_teacher():
-    jwt_sub = get_jwt_identity()
-    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+    admin_user_id = get_jwt_identity()
+    if isinstance(admin_user_id, dict):
+        admin_user_id = admin_user_id.get("user_id")
 
     data = request.get_json() or {}
     teacher_id = data.get("teacher_id")
@@ -189,15 +190,11 @@ def assign_teacher():
     department_key = resolve_department_key_from_request(data, admin_user_id)
 
     if not (teacher_id and course_id and department_key):
-        return jsonify({"msg": "teacher_id, course_id, and department_key required"}), 422
+        return jsonify({"msg": "Missing fields"}), 422
 
-    teacher = mongo.db.users.find_one({"user_id": teacher_id, "role": "Teacher"})
-    if not teacher:
-        return jsonify({"msg": "Invalid teacher_id"}), 404
-
-    course = mongo.db.courses.find_one({"course_id": course_id, "department_key": department_key})
-    if not course:
-        return jsonify({"msg": "Invalid course_id for this department"}), 404
+    # Prevent duplicates
+    if mongo.db.teacher_assignments.find_one({"teacher_id": teacher_id, "course_id": course_id}):
+        return jsonify({"msg": "Teacher already assigned to this course"}), 400
 
     assignment = {
         "teacher_id": teacher_id,
@@ -213,7 +210,54 @@ def assign_teacher():
         "by": admin_user_id,
         "timestamp": datetime.utcnow()
     })
-    return jsonify({"status": "ok", "msg": "Teacher assigned to course", "assignment": assignment}), 200
+
+    return jsonify({"status": "ok", "msg": "Teacher assigned", "assignment": assignment}), 200
+
+
+@admin_bp.route("/assigned-teachers", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def view_assigned_teachers():
+    admin_user_id = get_jwt_identity()
+    if isinstance(admin_user_id, dict):
+        admin_user_id = admin_user_id.get("user_id")
+
+    department_key = get_admin_department_key(admin_user_id)
+    assignments = list(
+        mongo.db.teacher_assignments.find({"department_key": department_key}, {"_id": 0})
+    )
+
+    return jsonify({"status": "ok", "count": len(assignments), "assignments": assignments}), 200
+
+
+@admin_bp.route("/unassign-teacher", methods=["DELETE"])
+@jwt_required()
+@role_required("Admin")
+def unassign_teacher():
+    admin_user_id = get_jwt_identity()
+    if isinstance(admin_user_id, dict):
+        admin_user_id = admin_user_id.get("user_id")
+
+    data = request.get_json() or {}
+    teacher_id = data.get("teacher_id")
+    course_id = data.get("course_id")
+
+    if not (teacher_id and course_id):
+        return jsonify({"msg": "teacher_id and course_id required"}), 422
+
+    res = mongo.db.teacher_assignments.delete_one({"teacher_id": teacher_id, "course_id": course_id})
+    if res.deleted_count == 0:
+        return jsonify({"msg": "No such assignment found"}), 404
+
+    mongo.db.logs.insert_one({
+        "action": "Teacher Unassigned",
+        "teacher_id": teacher_id,
+        "course_id": course_id,
+        "by": admin_user_id,
+        "timestamp": datetime.utcnow()
+    })
+
+    return jsonify({"status": "ok", "msg": "Teacher unassigned"}), 200
 
 
 # -------------------------
