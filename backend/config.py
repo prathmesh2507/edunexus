@@ -1,13 +1,25 @@
+# config.py  – Bearer token based JWT (no cookies)
+
+from datetime import timedelta
 import os
 
+
 class Config:
-    SECRET_KEY = os.environ.get("SECRET_KEY") or "super-secret-key"
+    SECRET_KEY = os.environ.get("SECRET_KEY", "super-secret-dev-key")
+    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "super-jwt-secret-dev-key")
+    MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/edunexus")
+
     
-    # ✅ This is the important line:
-    MONGO_URI = os.environ.get("MONGO_URI") or "mongodb://localhost:27017/edunexus"
-    
-    JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY") or "jwt-secret-key"
-    JWT_TOKEN_LOCATION = ["headers", "json", "query_string"]
+    # JWT will come ONLY from headers:  Authorization: Bearer <token>
+    JWT_TOKEN_LOCATION = ["headers"]
     JWT_HEADER_NAME = "Authorization"
     JWT_HEADER_TYPE = "Bearer"
-    JWT_ACCESS_TOKEN_EXPIRES = 3600  # 1 hour
+
+    # Access token: short lived (good security)
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=20)
+
+    # Refresh token: long lived (user convenience)
+    JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
+
+    # (Optional but good)
+    PROPAGATE_EXCEPTIONS = True

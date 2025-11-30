@@ -1,25 +1,40 @@
-from flask import Flask, jsonify
+# app.py (UPDATED)
+
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
+
 from config import Config
-from extensions import mongo, bcrypt, jwt  # ✅ import from extensions
+from extensions import mongo, bcrypt, jwt, limiter
+import os
+
 
 def create_app():
-    app = Flask(__name__)
-    app.config.from_object(Config)
-    CORS(app)
+    app = Flask(
+        __name__,
+        static_folder="../frontend",       # Serve frontend assets
+        static_url_path=""                 # Makes /index.html & /assets/... available
+    )
 
-    # Initialize all extensions
+    # Load Flask config
+    app.config.from_object(Config)
+
+    # CORS must allow credentials when using cookie-based JWT
+    CORS(app, supports_credentials=True)
+
+    # Init extensions
+    mongo.init_app(app)
     bcrypt.init_app(app)
     jwt.init_app(app)
-    mongo.init_app(app)
+    limiter.init_app(app)
 
-    # Import blueprints *after* initializing extensions
+    # -----------------------------
+    # 🔥 API ROUTES
+    # -----------------------------
     from routes.manager_routes import manager_bp
     from routes.auth_routes import auth_bp
     from routes.admin_routes import admin_bp
     from routes.teacher_routes import teacher_bp
     from routes.student_routes import student_bp
-
 
     app.register_blueprint(manager_bp, url_prefix="/manager")
     app.register_blueprint(auth_bp, url_prefix="/auth")
@@ -27,13 +42,18 @@ def create_app():
     app.register_blueprint(teacher_bp, url_prefix="/teacher")
     app.register_blueprint(student_bp, url_prefix="/student")
 
-
-    @app.route("/ping")
-    def ping():
-        return jsonify({"status": "ok", "message": "EduNexus backend running"}), 200
+    # -----------------------------
+    # 🔥 FRONTEND ROUTE
+    # -----------------------------
+    @app.route("/")
+    def root():
+        return app.send_static_file("index.html")
 
     return app
 
+
+app = create_app()
+
 if __name__ == "__main__":
-    app = create_app()
-    app.run(debug=True)
+    app.run(debug=True, use_reloader=False)
+

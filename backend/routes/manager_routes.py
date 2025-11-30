@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, send_file
-from flask_jwt_extended import jwt_required
+from flask_jwt_extended import get_jwt_identity, jwt_required
 from extensions import mongo
 from middleware.auth_middleware import role_required
 from datetime import datetime
@@ -238,3 +238,40 @@ def backup_data():
     backup_json = json.dumps(backup, indent=4, default=str)
     buffer = io.BytesIO(backup_json.encode('utf-8'))
     return send_file(buffer, as_attachment=True, download_name='backup.json', mimetype='application/json')
+
+@manager_bp.route('/profile', methods=['GET'])
+@jwt_required()
+@role_required('Manager')
+def manager_profile():
+    user_id = get_jwt_identity()
+    user = mongo.db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+    return jsonify({"user": user}), 200
+
+@manager_bp.route('/role-distribution', methods=['GET'])
+@jwt_required()
+@role_required('Manager')
+def role_distribution():
+    roles = ["Admin", "Manager", "Teacher", "Student", "Librarian"]
+    result = {}
+
+    for r in roles:
+        result[r.lower()] = mongo.db.users.count_documents({"role": r})
+
+    return jsonify({"status": "ok", "roles": result}), 200
+
+@manager_bp.route('/student-distribution', methods=['GET'])
+@jwt_required()
+@role_required('Manager')
+def student_distribution():
+    departments = mongo.db.departments.find({}, {"_id": 0, "name": 1, "department_key": 1})
+    output = {}
+
+    for d in departments:
+        count = mongo.db.users.count_documents({"role": "Student", "department_key": d["department_key"]})
+        output[d["name"]] = count
+
+    return jsonify({"status": "ok", "distribution": output}), 200
+
+

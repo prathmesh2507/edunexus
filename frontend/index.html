@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>EduNexus Login</title>
+
+  <!-- INTER FONT -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Vibrant -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/node-vibrant/3.1.6/vibrant.min.js"></script>
+
+  
+  <link rel="stylesheet" href="./assets/css/login.css"/>
+</head>
+
+<body>
+
+  <!-- BACKGROUND IMAGE -->
+<div class="bg-img" style="
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    background-size: cover;
+    background-position: center;
+    z-index: -1;
+    background-image:url('./assets/images/campus.jpg');
+"></div>
+
+
+  <!-- CENTER BRAND -->
+  <div class="brand-box">
+    <img src="./assets/images/logo.png" class="brand-logo" alt="EduNexus Logo"/>
+    <span class="brand-text">EduNexus</span>
+  </div>
+
+  <!-- LOADER -->
+  <div id="loaderOverlay">
+    <div class="gif-box">
+            <img src="./assets/images/neon.gif" class="gif">
+            
+    </div>
+    <p>Preparing your dashboard...</p>
+  </div>
+
+  <!-- LOGIN CARD -->
+  <div class="login-card" id="loginCard">
+
+    <h1 class="login-title">Welcome,</h1>
+    <p class="login-subtitle">Sign in to continue</p>
+
+    <div class="input-group">
+      <img src="./assets/images/email.svg" class="input-icon" alt="Email"/>
+      <input type="email" id="email" placeholder="Email" autocomplete="email" />
+    </div>
+
+    <div class="input-group">
+      <img src="./assets/images/password.svg" class="input-icon" alt="Password"/>
+      <input type="password" id="password" placeholder="Password" autocomplete="current-password" />
+
+      <span class="toggle-eye" id="toggleEye">
+        <svg id="eyeIcon" width="24" height="24" viewBox="0 0 24 24">
+
+          <!-- Open Eye -->
+          <path id="eyeOpen" 
+            d="M12 5C5 5 2 12 2 12s3 7 10 7 10-7 10-7-3-7-10-7zm0 11a4 4 0 110-8 4 4 0 010 8z"
+            stroke="#6b7280" stroke-width="2" fill="none"
+            stroke-linecap="round" stroke-linejoin="round" />
+
+          <!-- Wink Eye -->
+          <path id="eyeWink"
+            d="M4 12c2 0 4 2 8 2s6-2 8-2"
+            stroke="#6b7280" stroke-width="2" fill="none"
+            stroke-linecap="round" stroke-linejoin="round"
+            opacity="0" />
+
+        </svg>
+      </span>
+    </div>
+
+    <button id="loginBtn" class="primary-btn">Sign In</button>
+
+    <p id="errorMsg"></p>
+  </div>
+
+  <footer>
+    © 2025 EduNexus · All Rights Reserved
+  </footer>
+  
+  <script src="./assets/js/auth.js" defer></script>
+  <script src="./assets/js/login.js" defer></script>
+
+</body>
+</html>

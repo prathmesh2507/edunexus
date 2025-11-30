@@ -1,0 +1,306 @@
+/* RESET */
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: "Inter", sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  background: url("../images/campus.jpg") center/cover no-repeat;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  position: relative;
+}
+
+/* Top overlay for readability */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(15,23,42,0.25), rgba(15,23,42,0.15));
+  pointer-events: none;
+}
+
+/* ==========================
+      CENTER BRAND
+========================== */
+.brand-box {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: rgba(255,255,255,0.95);
+  border-radius: 50px;
+  box-shadow: 0 6px 22px rgba(15,23,42,0.15);
+  z-index: 5;
+}
+
+.brand-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.brand-text {
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+}
+
+/* ==========================
+        LOGIN CARD
+========================== */
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 34px 34px 28px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow:
+    0 18px 45px rgba(15,23,42,0.25),
+    0 0 0 1px rgba(148,163,184,0.20);
+  margin-top: 150px;
+  text-align: left;
+  z-index: 10;
+}
+
+.login-title {
+  font-size: 26px;
+  font-weight: 700;
+  color: #111827;
+  margin-bottom: 4px;
+}
+
+.login-subtitle {
+  font-size: 14px;
+  color: #6b7280;
+  margin-bottom: 22px;
+}
+
+/* INPUT BOXES */
+.input-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #e5e7eb;
+  background: #f9fafb;
+  margin-top: 14px;
+  transition: 0.2s;
+}
+
+.input-group:focus-within {
+  border-color: #2563eb;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(37,99,235,0.15);
+}
+
+.input-icon {
+  width: 20px;
+  height: 20px;
+  opacity: 0.75;
+}
+
+.input-group input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  color: #111827;
+}
+
+.input-group input:focus {
+  outline: none;
+}
+
+/* ANIMATED EYE WINK */
+.toggle-eye {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+
+.toggle-eye:hover {
+  transform: scale(1.1);
+}
+
+#eyeIcon path {
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+#eyeWink {
+  transform-origin: center;
+}
+
+/* BUTTON */
+.primary-btn {
+  width: 100%;
+  margin-top: 22px;
+  padding: 12px;
+  border-radius: 999px;
+  border: none;
+  font-size: 16px;
+  font-weight: 600;
+  color: white;
+  background: linear-gradient(90deg, #ec4899, #8b5cf6);
+  cursor: pointer;
+  transition: 0.16s;
+}
+
+.primary-btn:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 10px 24px rgba(236,72,153,0.4);
+}
+
+/* ERROR */
+#errorMsg {
+  margin-top: 10px;
+  font-size: 13px;
+  color: #dc2626;
+}
+
+/* ==========================
+   FIXED ROYAL GOLD 3D BOOK
+========================== */
+#loaderOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15,23,42,0.75);
+  backdrop-filter: blur(8px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  z-index: 2000;
+  color: #e5e7eb;
+}
+
+.loader-book {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* BOOK CONTAINER (PERFECT PROPORTIONS) */
+.book-container {
+  width: 120px;
+  height: 80px;
+  position: relative;
+  transform-style: preserve-3d;
+  perspective: 900px;
+}
+
+/* GOLD FOIL SHIMMER */
+@keyframes goldShimmer {
+  0% { border-color: #c9a95a; box-shadow: 0 0 4px #b69239; }
+  50% { border-color: #f5e7b3; box-shadow: 0 0 10px #f9edc9; }
+  100% { border-color: #c9a95a; box-shadow: 0 0 4px #b69239; }
+}
+
+/* LEFT COVER */
+.left-cover {
+  position: absolute;
+  width: 50px;
+  height: 80px;
+  left: 0;
+  top: 0;
+  background: rgba(0, 0, 0, 0.18);
+  border: 2px solid #d9c27a;
+  border-right: none;
+  transform-origin: left center;
+  animation: openLeft 1.6s ease-in-out infinite, goldShimmer 2s infinite;
+}
+
+/* RIGHT COVER */
+.right-cover {
+  position: absolute;
+  width: 50px;
+  height: 80px;
+  right: 0;
+  top: 0;
+  background: rgba(0, 0, 0, 0.18);
+  border: 2px solid #d9c27a;
+  border-left: none;
+  transform-origin: right center;
+  animation: openRight 1.6s ease-in-out infinite, goldShimmer 2s infinite;
+}
+
+/* CENTER PAGES (PERFECT RATIO) */
+.pages {
+  position: absolute;
+  width: 36px;
+  height: 76px;
+  left: 42px;
+  top: 2px;
+  background: linear-gradient(90deg, #f7e7b2, #f3dea0);
+  opacity: 0.96;
+  border-radius: 2px;
+  transform-origin: left center;
+  animation: flipPage 1.2s ease-in-out infinite;
+}
+
+/* BOOK OPENING */
+@keyframes openLeft {
+  0% { transform: rotateY(0); }
+  40% { transform: rotateY(-40deg); }
+  80% { transform: rotateY(-40deg); }
+  100% { transform: rotateY(0); }
+}
+
+@keyframes openRight {
+  0% { transform: rotateY(0); }
+  40% { transform: rotateY(40deg); }
+  80% { transform: rotateY(40deg); }
+  100% { transform: rotateY(0); }
+}
+
+/* PAGE FLIP */
+@keyframes flipPage {
+  0% { transform: rotateY(0deg); opacity: 1; }
+  50% { transform: rotateY(-110deg); opacity: 0.45; }
+  100% { transform: rotateY(0deg); opacity: 1; }
+}
+
+#loaderOverlay p {
+  margin-top: 16px;
+  font-size: 16px;
+  opacity: 0.9;
+}
+
+/* FOOTER */
+footer {
+  position: absolute;
+  bottom: 18px;
+  width: 100%;
+  text-align: center;
+  font-size: 13px;
+  color: #e5e7eb;
+}
+
+/* REMOVE CHROME OUTLINES */
+input:focus,
+input:active {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:focus {
+  box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
+input::-webkit-focus-inner {
+  border: 0 !important;
+  padding: 0 !important;
+}

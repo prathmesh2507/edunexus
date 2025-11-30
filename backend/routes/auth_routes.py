@@ -1,96 +1,214 @@
-from flask import Blueprint, request, jsonify
-from flask_jwt_extended import create_access_token
-from datetime import timedelta
-from app import mongo, bcrypt   # ✅ use initialized mongo & bcrypt directly
-import random
+# auth_routes.py – Secure JWT (NO Cookies) + Refresh Token Rotation
 
-auth_bp = Blueprint("auth_bp", __name__)
+from datetime import datetime, timedelta
+from bson import ObjectId
+from flask import Blueprint, jsonify, request, current_app
+from flask_jwt_extended import (
+    create_access_token,
+    create_refresh_token,
+    jwt_required,
+    get_jwt_identity,
+    get_jwt,
+    get_jti,
+)
+from extensions import mongo, bcrypt
 
+auth_bp = Blueprint("auth", __name__)
+
+
+# -----------------------------------------
+# 🔹 Clean user output for frontend
+# -----------------------------------------
+def _sanitize_user(u: dict) -> dict:
+    user = dict(u)
+    if "_id" in user:
+        user["id"] = str(user["_id"])
+        user.pop("_id", None)
+    user.pop("password", None)
+    return user
+
+
+# =====================================================
+# 🔵 REGISTER
+# =====================================================
 @auth_bp.route("/register", methods=["POST"])
 def register():
-    data = request.get_json()
-    full_name = data.get("full_name")
-    email = data.get("email")
-    password = data.get("password")
-    role = data.get("role")
-    username = data.get("username")
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
 
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+    name = data.get("name") or ""
+    role = data.get("role") or "Student"
 
-    if not all([full_name, email, password, role]):
-        return jsonify({"error": "All fields are required"}), 400
+    if not email or not password:
+        return jsonify({"error": "Email and password are required"}), 400
 
-    user_collection = mongo.db.users
+    existing = mongo.db.users.find_one({"email": email})
+    if existing:
+        return jsonify({"error": "User with that email already exists"}), 409
 
-    if user_collection.find_one({"email": email}):
-        return jsonify({"error": "Email already exists"}), 400
-
-    hashed_pw = bcrypt.generate_password_hash(password).decode("utf-8")
-
-    base = (full_name.replace(" ", "")[:4]).upper()
-    unique_id = base + str(random.randint(100000, 999999))
+    hashed = bcrypt.generate_password_hash(password)
+    if isinstance(hashed, bytes):
+        hashed = hashed.decode("utf-8")
 
     user_doc = {
-        "user_id": unique_id,
-        "username": username,
-        "full_name": full_name,
         "email": email,
-        "password": hashed_pw,
+        "password": hashed,
+        "name": name,
         "role": role,
+        "created_at": datetime.utcnow(),
     }
 
-    user_collection.insert_one(user_doc)
+    result = mongo.db.users.insert_one(user_doc)
+    user_doc["_id"] = result.inserted_id
 
-    return jsonify({
-        "message": "Registration successful",
-        "user_id": unique_id,
-        "role": role
-    }), 201
+    return jsonify({"status": "ok", "user": _sanitize_user(user_doc)}), 201
 
 
+# =====================================================
+# 🔵 LOGIN (Generate Access + Refresh + Store Refresh in DB)
+# =====================================================
 @auth_bp.route("/login", methods=["POST"])
 def login():
-    data = request.get_json()
-    email = data.get("email")
-    username = data.get("username")
-    password = data.get("password")
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
 
-    user_collection = mongo.db.users
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
 
-    # ✅ Only include conditions that are provided
-    conditions = []
-    if email:
-        conditions.append({"email": email})
-    if username:
-        conditions.append({"username": username})
+    if not email or not password:
+        return jsonify({"error": "Email and password are required"}), 400
 
-    if not conditions:
-        return jsonify({"error": "Provide either email or username"}), 400
+    user = mongo.db.users.find_one({"email": email})
+    if not user:
+        return jsonify({"error": "Invalid credentials"}), 401
 
-    query = {"$or": conditions} if len(conditions) > 1 else conditions[0]
-    user = user_collection.find_one(query)
+    stored_hash = user.get("password")
+    if not bcrypt.check_password_hash(stored_hash, password):
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    user_id = str(user["_id"])
+    role = user.get("role", "Student")
+
+    # ----------------------------------------------------------
+    # 🔥 Generate access + refresh tokens
+    # ----------------------------------------------------------
+    access_token = create_access_token(
+        identity=user_id,
+        additional_claims={"role": role}
+    )
+    refresh_token = create_refresh_token(identity=user_id)
+
+    # ----------------------------------------------------------
+    # 🔥 Store refresh token (with jti) in DB
+    # ----------------------------------------------------------
+    refresh_jti = get_jti(refresh_token)
+    mongo.db.refresh_tokens.insert_one({
+        "jti": refresh_jti,
+        "user_id": user_id,
+        "created_at": datetime.utcnow(),
+        "expires_at": datetime.utcnow() + current_app.config["JWT_REFRESH_TOKEN_EXPIRES"],
+        "revoked": False,
+        "replaced_by": None
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": "Login successful",
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "user": _sanitize_user(user),
+    }), 200
+
+
+# =====================================================
+# 🔵 REFRESH TOKEN (Rotation + Blacklist)
+# =====================================================
+@auth_bp.route("/refresh", methods=["POST"])
+@jwt_required(refresh=True)
+def refresh():
+    jwt_data = get_jwt()
+    user_id = jwt_data["sub"]
+    current_jti = jwt_data["jti"]
+
+    # Find token in DB
+    token_doc = mongo.db.refresh_tokens.find_one({"jti": current_jti})
+    if not token_doc or token_doc.get("revoked"):
+        return jsonify({"error": "Refresh token invalid or revoked"}), 401
+
+    if token_doc["expires_at"] < datetime.utcnow():
+        return jsonify({"error": "Refresh token expired"}), 401
+
+    # Get user
+    user = mongo.db.users.find_one({"_id": ObjectId(user_id)})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    role = user.get("role", "Student")
+
+    # ----------------------------------------------------------
+    # 🔥 Generate new tokens (ROTATION)
+    # ----------------------------------------------------------
+    new_access = create_access_token(
+        identity=user_id,
+        additional_claims={"role": role}
+    )
+    new_refresh = create_refresh_token(identity=user_id)
+    new_jti = get_jti(new_refresh)
+
+    # Revoke old refresh token
+    mongo.db.refresh_tokens.update_one(
+        {"jti": current_jti},
+        {"$set": {"revoked": True, "replaced_by": new_jti}}
+    )
+
+    # Insert new refresh token
+    mongo.db.refresh_tokens.insert_one({
+        "jti": new_jti,
+        "user_id": user_id,
+        "created_at": datetime.utcnow(),
+        "expires_at": datetime.utcnow() + current_app.config["JWT_REFRESH_TOKEN_EXPIRES"],
+        "revoked": False,
+        "replaced_by": None
+    })
+
+    return jsonify({
+        "status": "ok",
+        "access_token": new_access,
+        "refresh_token": new_refresh
+    }), 200
+
+
+# =====================================================
+# 🔵 CURRENT USER
+# =====================================================
+@auth_bp.route("/me", methods=["GET"])
+@jwt_required()
+def me():
+    user_id = get_jwt_identity()
+    user = mongo.db.users.find_one({"_id": ObjectId(user_id)})
 
     if not user:
         return jsonify({"error": "User not found"}), 404
 
-    if not bcrypt.check_password_hash(user["password"], password):
-        return jsonify({"error": "Invalid password"}), 401
+    return jsonify(_sanitize_user(user)), 200
 
-    token = create_access_token(
-        identity=user["user_id"],
-        additional_claims={
-            "role": user["role"],
-            "email": user["email"]
-        },
-        expires_delta=timedelta(hours=24)
-    )
 
-    return jsonify({
-        "message": "Login successful",
-        "token": token,
-        "user": {
-            "user_id": user["user_id"],
-            "full_name": user["full_name"],
-            "email": user["email"],
-            "role": user["role"]
-        }
-    }), 200
+# =====================================================
+# 🔵 LOGOUT (Revoke all refresh tokens for this user)
+# =====================================================
+@auth_bp.route("/logout", methods=["POST"])
+@jwt_required(optional=True)
+def logout():
+    uid = get_jwt_identity()
+
+    if uid:
+        mongo.db.refresh_tokens.update_many(
+            {"user_id": str(uid), "revoked": False},
+            {"$set": {"revoked": True}}
+        )
+
+    return jsonify({"status": "ok", "message": "Logged out"}), 200
