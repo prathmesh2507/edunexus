@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Manage Admins | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- GLOBAL STYLES -->
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/manager.css" />
+  <link rel="stylesheet" href="../assets/css/departments.css" />
+  <link rel="stylesheet" href="../assets/css/admins.css" />
+
+  <!-- FONTS -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+
+  <!-- ICONS -->
+  <script src="https://unpkg.com/phosphor-icons"></script>
+</head>
+
+<body>
+
+<!-- ================= HEADER ================= -->
+<div class="header-strip">
+    <!-- LEFT -->
+    <div class="header-title">
+      <span>Manage Departments</span>
+      <h1 class="gold-text" id="mgrName">PRATHMESH (Manager)</h1>
+      <p>Assign admins to departments and manage admin accounts efficiently.</p>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="header-right">
+      
+
+      <!-- Profile -->
+      <div class="profile-chip">
+        <div class="profile-avatar">P</div>
+        <div class="profile-info">
+          <span id="profileName">Prathmesh</span>
+          <span>Manager</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<!-- ================= SIDEBAR ================= -->
+<button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
+  <span></span>
+</button>
+
+<aside class="sidebar" id="sidebar">
+    <nav>
+      <ul class="sidebar-nav">
+        <li>
+          <a href="index.html" class="sidebar-link">
+            <i class="ph ph-gauge icon"></i>
+            <span class="label">Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="departments.html" class="sidebar-link">
+            <i class="ph ph-buildings icon"></i>
+            <span class="label">Departments</span>
+          </a>
+        </li>
+        <li>
+          <a href="admins.html" class="sidebar-link active">
+            <i class="ph ph-user-gear icon"></i>
+            <span class="label">Admins</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-chart-line-up icon"></i>
+            <span class="label">Analytics</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-gear icon"></i>
+            <span class="label">Settings</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" id="logoutBtn" class="sidebar-link">
+            <i class="ph ph-sign-out icon"></i>
+            <span class="label">Logout</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <div class="sidebar-footer">
+    <div class="sidebar-theme-switch">
+    <span class="icon moon">🌙</span>
+
+    <div id="themeSwitch" class="switch-track">
+        <div class="switch-thumb"></div>
+    </div>
+
+    <span class="icon sun">☀️</span>
+</div>
+    
+
+<!-- MINI ICON (only for collapsed sidebar) -->
+<div id="miniThemeBtn" class="sidebar-mini-theme-btn">
+    🌙
+</div>
+  </aside>
+  </div>
+
+<!-- ================= MAIN ================= -->
+<main class="main-content">
+
+  <section class="card dept-hero fade-in">
+    <div class="dept-hero-left">
+      <div class="dept-pill">Structure • Admins</div>
+      <h2>Manage Admins</h2>
+      <p>
+        Clean overview of admins with expandable assignment control.
+      </p>
+    </div>
+
+    <div class="dept-hero-actions">
+      <button class="btn-gold" id="btnCreateAdmin">
+        <i class="ph ph-plus-circle"></i>
+        <span>Create Admin</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- SEARCH + FILTER -->
+  <section class="card dept-toolbar fade-in">
+  <div class="toolbar-left">
+
+    <!-- SEARCH -->
+    <div class="search-container">
+      <input
+        id="adminSearch"
+        class="search-input"
+        placeholder="🔍 Search admins..."
+      />
+    </div>
+
+    <!-- SINGLE FILTER DROPDOWN -->
+    <div class="filter-container">
+      <span class="filter-label">Filter</span>
+      <select id="adminUnifiedFilter" class="filter-select">
+        <option value="all">All</option>
+        <option value="assigned">Assigned</option>
+        <option value="unassigned">Not Assigned</option>
+        <option disabled>────────────</option>
+        <option value="az">Name A → Z</option>
+        <option value="za">Name Z → A</option>
+      </select>
+    </div>
+
+  </div>
+
+  <div class="toolbar-right">
+    <span class="counter-label">
+      <span id="adminCount">0</span> Admins
+    </span>
+  </div>
+</section>
+
+
+  <!-- ADMINS TABLE -->
+  <section class="card dept-table-card fade-in">
+    <div class="section-header">
+      <h2 class="section-title">Admins Overview</h2>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="table-inner-scroll">
+        <table id="adminTable" class="table admin-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Admin Key</th>
+              <th>Name</th>
+              <th>Department</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- JS Inject -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="adminEmptyState" class="empty-state" style="display:none;">
+      <h3>No Admins Found</h3>
+    </div>
+  </section>
+</main>
+
+<!-- ================= CHANGE ASSIGNMENT MODAL ================= -->
+<div class="modal-backdrop" id="assignModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Change Department Assignment</h3>
+      <button class="modal-close" data-close-modal="assignModal">
+        <i class="ph ph-x"></i>
+      </button>
+    </div>
+
+    <div class="modal-form">
+      <p class="modal-subtitle">
+        Admin: <strong id="assignAdminName">—</strong>
+      </p>
+
+      <div class="form-group">
+        <label>Department</label>
+        <select id="assignDeptSelect"></select>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-soft" data-close-modal="assignModal">Cancel</button>
+        <button class="btn-gold" id="saveAssignmentBtn">Save Assignment</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= REMOVE ASSIGNMENT CONFIRM ================= -->
+<div class="modal-backdrop" id="removeAssignModal">
+  <div class="modal-card">
+    <h3>Remove Assignment</h3>
+    <p class="modal-subtitle">
+      Are you sure you want to remove this admin from the department?
+    </p>
+
+    <div class="form-actions">
+      <button class="btn-soft" data-close-modal="removeAssignModal">Cancel</button>
+      <button class="pill-btn delete-btn" id="confirmRemoveAssign">Remove</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= EDIT ADMIN MODAL ================= -->
+<div class="modal-backdrop" id="editAdminModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Edit Admin</h3>
+      <button class="modal-close" data-close-modal="editAdminModal">
+        <i class="ph ph-x"></i>
+      </button>
+    </div>
+
+    <form id="editAdminForm" class="modal-form">
+      <div class="form-group">
+        <label>Name</label>
+        <input id="editAdminName" required />
+      </div>
+
+      <div class="form-group">
+        <label>Email</label>
+        <input id="editAdminEmail" type="email" required />
+      </div>
+
+      <div class="form-group">
+        <label>Status</label>
+        <select id="editAdminStatus">
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-soft" data-close-modal="editAdminModal">Cancel</button>
+        <button class="btn-gold">Save</button>
+      </div>
+
+      <!-- DANGER ZONE -->
+      <div class="danger-zone">
+        <button type="button" class="pill-btn delete-btn" id="deleteAdminBtn">
+          🗑 Delete Admin
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toastContainer"></div>
+
+<!-- JS -->
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/global.js"></script>
+<script src="../assets/js/admins.js"></script>
+
+</body>
+</html>

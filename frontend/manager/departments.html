@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Manage Departments | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- GLOBAL THEME -->
+  <link rel="stylesheet" href="../assets/css/theme.css">
+  <!-- MANAGER BASE LAYOUT -->
+  <link rel="stylesheet" href="../assets/css/manager.css">
+  <!-- DEPARTMENTS PAGE SPECIFIC -->
+  <link rel="stylesheet" href="../assets/css/departments.css">
+
+  <!-- GOOGLE FONTS -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- ICONS -->
+  <script src="https://unpkg.com/phosphor-icons"></script>
+</head>
+
+<body>
+
+  <!-- ===========================
+       FIXED HEADER
+  ============================ -->
+  <div class="header-strip">
+    <!-- LEFT -->
+    <div class="header-title">
+      <span>Manage Departments</span>
+      <h1 class="gold-text" id="mgrName">PRATHMESH (Manager)</h1>
+      <p>All departments and academic structures in one place</p>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="header-right">
+      
+
+      <!-- Profile -->
+      <div class="profile-chip">
+        <div class="profile-avatar">P</div>
+        <div class="profile-info">
+          <span id="profileName">Prathmesh</span>
+          <span>Manager</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===========================
+       SIDEBAR
+  ============================ -->
+  <button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
+    <span></span>
+  </button>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <nav>
+      <ul class="sidebar-nav">
+        <li>
+          <a href="index.html" class="sidebar-link">
+            <i class="ph ph-gauge icon"></i>
+            <span class="label">Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="departments.html" class="sidebar-link">
+            <i class="ph ph-buildings icon"></i>
+            <span class="label">Departments</span>
+          </a>
+        </li>
+        <li>
+          <a href="admins.html" class="sidebar-link active">
+            <i class="ph ph-user-gear icon"></i>
+            <span class="label">Admins</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-chart-line-up icon"></i>
+            <span class="label">Analytics</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-gear icon"></i>
+            <span class="label">Settings</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" id="logoutBtn" class="sidebar-link">
+            <i class="ph ph-sign-out icon"></i>
+            <span class="label">Logout</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <div class="sidebar-footer">
+    <div class="sidebar-theme-switch">
+    <span class="icon moon">🌙</span>
+
+    <div id="themeSwitch" class="switch-track">
+        <div class="switch-thumb"></div>
+    </div>
+
+    <span class="icon sun">☀️</span>
+</div>
+    
+
+<!-- MINI ICON (only for collapsed sidebar) -->
+<div id="miniThemeBtn" class="sidebar-mini-theme-btn">
+    🌙
+</div>
+  </aside>
+  </div>
+
+  <!-- ===========================
+       MAIN CONTENT
+  ============================ -->
+  <main class="main-content">
+
+    <!-- HERO + PRIMARY ACTIONS -->
+    <section class="card dept-hero fade-in">
+      <div class="dept-hero-left">
+        <div class="dept-pill">Structure • Departments</div>
+        <h2>Manage Departments</h2>
+        <p>Organize all programs, years, semesters, and terms in a single, elegant view.</p>
+      </div>
+
+      <div class="dept-hero-actions">
+        <button class="btn-gold" id="btnOpenCreateDept">
+          <i class="ph ph-plus-circle"></i>
+          <span>Create Department</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- FILTERS + SEARCH -->
+    <section class="card dept-toolbar fade-in">
+      <div class="toolbar-left">
+        <div class="search-container">
+          <input
+            type="text"
+            id="deptSearch"
+            class="search-input"
+            placeholder="🔍 Search departments..."
+          />
+        </div>
+
+        <div class="filter-group">
+          <label for="deptFilter" class="filter-label">Filter</label>
+          <select id="deptFilter" class="filter-select">
+            <option value="all">All</option>
+            <option value="with-structure">With Years/Sems</option>
+            <option value="without-structure">Without Years/Sems</option>
+            <option value="recent">Recently Created</option>
+            <option value="alpha">Alphabetically A → Z</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="toolbar-right">
+        <span class="counter-label">
+          <span id="deptCount">0</span> Departments
+        </span>
+      </div>
+    </section>
+
+    <!-- DEPARTMENTS TABLE + EXPANDABLE STRUCTURES -->
+    <section class="card dept-table-card fade-in">
+      <div class="section-header">
+        <h2 class="section-title">Departments & Academic Structure</h2>
+      </div>
+
+      <div class="table-wrapper">
+        <div class="table-inner-scroll">
+        <table class="table dept-table" id="deptTable">
+          <thead>
+            <tr>
+              <th style="width: 220px;">Department Key</th>
+              <th>Name</th>
+              <th>Description</th>
+              <th style="width: 120px;">Years/Sems</th>
+              <th style="width: 140px;">Created</th>
+              <th style="width: 130px;">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <!-- Populated via departments.js -->
+          </tbody>
+        </table>
+        </div>
+      </div>
+
+      <div class="empty-state" id="deptEmptyState" style="display:none;">
+        <div class="empty-icon">🏫</div>
+        <h3>No departments yet</h3>
+        <p>Create your first department to start organizing programs, years and semesters.</p>
+        <button class="btn-gold" id="emptyCreateDeptBtn">
+          <i class="ph ph-plus-circle"></i>
+          <span>Create Department</span>
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===========================
+       MODALS
+  ============================ -->
+
+  <!-- CREATE DEPARTMENT MODAL -->
+  <div class="modal-backdrop" id="createDeptModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create Department</h3>
+        <button class="modal-close" data-close-modal="createDeptModal">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+
+      <p class="modal-subtitle">
+        Define a new department. You can add years, semesters and terms after creation.
+      </p>
+
+      <form id="createDeptForm" class="modal-form">
+        <div class="form-group">
+          <label for="deptName">Department Name <span>*</span></label>
+          <input
+            type="text"
+            id="deptName"
+            required
+            placeholder="e.g., Computer Science & Engineering"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="deptDescription">Department Description</label>
+          <textarea
+            id="deptDescription"
+            rows="3"
+            placeholder="Short description about this department..."
+          ></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn-gold"
+            data-close-modal="createDeptModal"
+          >
+            Cancel
+          </button>
+          <button type="submit" class="btn-gold">
+            <span>Create</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CREATE YEAR / SEM MODAL -->
+  <div class="modal-backdrop" id="createYearModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Add Year / Semester</h3>
+        <button class="btn-gold" data-close-modal="createYearModal">
+          <i class="ph ph-x"></i>
+        </button>
+      </div>
+
+      <p class="modal-subtitle">
+        Attach a new year, semester or term to a specific department.
+      </p>
+
+      <form id="createYearForm" class="modal-form">
+        <div class="form-group">
+          <label for="yearDeptSelect">Select Department <span>*</span></label>
+          <select id="yearDeptSelect" required>
+            <!-- populated dynamically -->
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="yearName">Year/Sem Name <span>*</span></label>
+          <input
+            type="text"
+            id="yearName"
+            required
+            placeholder="e.g., 1st Year, Semester 3"
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="yearType">Type</label>
+          <select id="yearType">
+            <option value="year">Year</option>
+            <option value="semester">Semester</option>
+            <option value="term">Term</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="startMonth">Start Month</label>
+            <input
+              type="month"
+              id="startMonth"
+              placeholder="Start month"
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="endMonth">End Month</label>
+            <input
+              type="month"
+              id="endMonth"
+              placeholder="End month"
+            />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="yearDescription">Description</label>
+          <textarea
+            id="yearDescription"
+            rows="2"
+            placeholder="Optional notes about this year/sem..."
+          ></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn-soft"
+            data-close-modal="createYearModal"
+          >
+            Cancel
+          </button>
+          <button type="submit" class="btn-gold">
+            <span>Create</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toastContainer"></div>
+
+  <!-- JS -->
+  <script src="../assets/js/auth.js"></script>
+  <script src="../assets/js/global.js"></script>
+  <script src="../assets/js/departments.js"></script>
+
+</body>
+</html>

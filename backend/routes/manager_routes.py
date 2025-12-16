@@ -275,3 +275,35 @@ def student_distribution():
     return jsonify({"status": "ok", "distribution": output}), 200
 
 
+# ----------------------------------------------
+#  🔥 DELETE DEPARTMENT (NEW)
+# ----------------------------------------------
+@manager_bp.route('/delete-department', methods=['DELETE'])
+@jwt_required()
+@role_required('Manager')
+def delete_department():
+    data = request.get_json()
+    department_key = data.get('department_key')
+
+    if not department_key:
+        return jsonify({'msg': 'department_key is required'}), 422
+
+    # Check department exists
+    department = mongo.db.departments.find_one({'department_key': department_key})
+    if not department:
+        return jsonify({'msg': 'Department not found'}), 404
+
+    # Delete department
+    mongo.db.departments.delete_one({'department_key': department_key})
+
+    # Also delete related years/sems
+    mongo.db.years_sems.delete_many({'department_key': department_key})
+
+    mongo.db.logs.insert_one({
+        'action': 'Department Deleted',
+        'department_key': department_key,
+        'by': 'Manager',
+        'timestamp': datetime.utcnow()
+    })
+
+    return jsonify({'status': 'ok', 'msg': 'Department deleted successfully'}), 200

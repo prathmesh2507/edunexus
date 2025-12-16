@@ -1,0 +1,170 @@
+// ==========================
+// global.js (FINAL UPDATED)
+// Common Layout / Sidebar / Theme / Logout for ALL pages
+// Requires: auth.js (authFetch + clearAuth)
+// ==========================
+
+(function () {
+
+  // ==========================================================
+  // 1) APPLY INITIAL THEME
+  // ==========================================================
+  function applyInitialTheme() {
+    const stored = localStorage.getItem("theme");
+
+    const isLight =
+      stored === "true" ||
+      stored === "light"; // backward support for old system
+
+    if (isLight) {
+      document.documentElement.classList.add("light");
+    } else {
+      document.documentElement.classList.remove("light");
+    }
+  }
+
+  // ==========================================================
+  // 2) SETUP SIDEBAR THEME SWITCH  (NEW 3D SWITCH)
+  // ==========================================================
+  function setupSidebarThemeSwitch(onThemeChange) {
+    const switchTrack = document.getElementById("themeSwitch");
+    if (!switchTrack) return; // If not present, skip
+
+    switchTrack.addEventListener("click", () => {
+      const root = document.documentElement;
+      root.classList.toggle("light");
+
+      const isLight = root.classList.contains("light");
+      localStorage.setItem("theme", isLight ? "true" : "false");
+
+      // Notify any page-level components like dashboard charts
+      window.dispatchEvent(
+        new CustomEvent("themechange", { detail: { isLight } })
+      );
+
+      if (typeof onThemeChange === "function") {
+        onThemeChange(isLight);
+      }
+    });
+
+    const miniThemeBtn = document.getElementById("miniThemeBtn");
+if (miniThemeBtn) {
+  miniThemeBtn.addEventListener("click", () => {
+    const root = document.documentElement;
+    root.classList.toggle("light");
+    const isLight = root.classList.contains("light");
+    localStorage.setItem("theme", isLight);
+    miniThemeBtn.innerHTML = isLight ? "☀️" : "🌙";
+  });
+}
+  }
+
+  // ==========================================================
+  // 3) BACKUP: OLD HEADER BUTTON SUPPORT (OPTIONAL)
+  // ==========================================================
+  function setupHeaderThemeButton(onThemeChange) {
+    const btn = document.getElementById("themeToggle");
+    if (!btn) return; // No header toggle → skip
+
+    btn.addEventListener("click", () => {
+      const root = document.documentElement;
+      root.classList.toggle("light");
+
+      const isLight = root.classList.contains("light");
+      localStorage.setItem("theme", isLight ? "true" : "false");
+
+      window.dispatchEvent(
+        new CustomEvent("themechange", { detail: { isLight } })
+      );
+
+      if (typeof onThemeChange === "function") {
+        onThemeChange(isLight);
+      }
+    });
+  }
+
+  // ==========================================================
+  // 4) SIDEBAR TOGGLE (DESKTOP COLLAPSE + MOBILE SLIDE)
+  // ==========================================================
+  function setupSidebar() {
+    const hamburger = document.getElementById("hamburgerBtn");
+    const sidebar = document.getElementById("sidebar");
+
+    if (!hamburger || !sidebar) return;
+
+    hamburger.addEventListener("click", () => {
+      hamburger.classList.toggle("active");
+
+      if (window.innerWidth < 900) {
+        // Mobile → slide open/close
+        sidebar.classList.toggle("open");
+      } else {
+        // Desktop → collapse
+    sidebar.classList.toggle("collapsed");
+    document.body.classList.toggle("sidebar-collapsed")
+      }
+    });
+  }
+
+  // ==========================================================
+  // 5) AUTO-HIGHLIGHT ACTIVE PAGE IN SIDEBAR
+  // ==========================================================
+  function highlightActiveNav() {
+    const path = window.location.pathname.split("/").pop() || "index.html";
+
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      const href = link.getAttribute("href");
+      if (!href || href === "#") return;
+
+      if (href.endsWith(path)) {
+        link.classList.add("active");
+      } else {
+        link.classList.remove("active");
+      }
+    });
+  }
+
+  // ==========================================================
+  // 6) LOGOUT HANDLER
+  // ==========================================================
+  function setupLogout() {
+    const btn = document.getElementById("logoutBtn");
+    if (!btn) return;
+
+    btn.addEventListener("click", async (e) => {
+      e.preventDefault();
+
+      try {
+        await authFetch(`${API}/auth/logout`, { method: "POST" });
+      } catch (err) {
+        console.warn("Logout failed:", err);
+      }
+
+      if (typeof clearAuth === "function") {
+        clearAuth();
+      }
+
+      // Send user back to landing page
+      window.location.href = "/index.html";
+    });
+  }
+
+  // ==========================================================
+  // 7) MAIN INIT FUNCTION (CALLED FROM ALL PAGES)
+  // ==========================================================
+  function initLayout(options = {}) {
+    const { onThemeChange } = options;
+
+    applyInitialTheme();              // Load theme from storage
+    setupSidebarThemeSwitch(onThemeChange);  // NEW sidebar 3D switch
+    setupHeaderThemeButton(onThemeChange);   // (optional compat)
+    setupSidebar();                   // Hamburger behavior
+    setupLogout();                    // Logout system
+    highlightActiveNav();             // Active link highlight
+  }
+
+  // Export globally
+  window.AppLayout = {
+    initLayout,
+  };
+})();

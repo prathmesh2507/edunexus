@@ -1,0 +1,721 @@
+/* ===========================
+   DEPARTMENTS PAGE STYLING
+   CLEAN ACADEMIC + PREMIUM
+   =========================== */
+
+/* ===========================
+   HERO SECTION
+   =========================== */
+
+.dept-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+  background: radial-gradient(circle at top left,
+      rgba(216, 184, 119, 0.16),
+      var(--card-bg));
+}
+
+.dept-hero-left h2 {
+  font-size: 1.4rem;
+  margin-bottom: 6px;
+}
+
+.dept-hero-left p {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+.dept-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 184, 119, 0.45);
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+
+
+/* ===========================
+   BUTTONS (GLOBAL FOR PAGE)
+   =========================== */
+
+.btn-gold,
+.btn-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: var(--transition-fast);
+}
+
+.btn-gold {
+  background: linear-gradient(125deg, var(--gold), var(--gold-soft));
+  color: #18120b;
+  box-shadow: 0 8px 24px rgba(216, 184, 119, 0.45);
+}
+
+.btn-gold:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 30px rgba(216, 184, 119, 0.6);
+}
+
+.btn-soft {
+  border-color: rgba(216, 184, 119, 0.45);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  backdrop-filter: blur(4px);
+}
+
+:root.light .btn-soft {
+  background: #f5f1e7;
+}
+
+.btn-soft:hover {
+  border-color: var(--gold-soft);
+  background: rgba(216, 184, 119, 0.12);
+}
+
+
+/* ===========================
+   TOOLBAR
+   =========================== */
+
+.dept-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.filter-label {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.filter-select {
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(15, 23, 42, 0.9);
+  color: var(--text);
+  font-size: 0.82rem;
+  outline: none;
+}
+
+:root.light .filter-select {
+  background: #fdfbf7;
+}
+
+.filter-select:focus {
+  border-color: var(--gold-soft);
+}
+
+/* Counter */
+.counter-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.counter-label span {
+  color: var(--gold-soft);
+  font-weight: 600;
+}
+
+
+/* ===========================
+   TABLE CARD
+   =========================== */
+
+.dept-table-card {
+  margin-bottom: 20px;
+  background: radial-gradient(circle at top right,
+      rgba(216, 184, 119, 0.12),
+      var(--card-bg));
+  border-radius: 20px;
+}
+
+/* Fix scroll height override (fixed but tall) */
+.dept-table-card .table-scroll {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-x: auto !important;
+  margin-top: 4px;
+  padding-right: 2px;
+}
+
+/* Scrollbars */
+.dept-table-card .table-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.dept-table-card .table-scroll::-webkit-scrollbar-thumb {
+  background: var(--gold);
+  border-radius: 999px;
+}
+
+
+/* ===========================
+   PREMIUM TABLE STYLING
+   =========================== */
+
+.dept-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+/* Header */
+.dept-table thead tr {
+  background: radial-gradient(circle at top,
+      rgba(216, 184, 119, 0.18),
+      rgba(15, 23, 42, 0.9));
+}
+
+:root.light .dept-table thead tr {
+  background: linear-gradient(90deg, #faf3e4, #fdfbf7);
+}
+
+.dept-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+/* Base rows */
+.dept-table td {
+  padding: 9px 12px;
+  font-size: 0.85rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+/* Gentle zebra */
+.dept-table tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+:root.light .dept-table tbody tr:nth-child(even) {
+  background: #faf3e4;
+}
+
+/* Subtle hover (no drama) */
+.dept-table tbody tr {
+  transition: background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.dept-table tbody tr:hover {
+  background: radial-gradient(circle at left,
+      rgba(216, 184, 119, 0.12),
+      transparent);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.28);
+}
+
+/* Department Key */
+.dept-key-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dept-key-cell span {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(216, 184, 119, 0.45);
+}
+
+:root.light .dept-key-cell span {
+  background: #fdfbf7;
+}
+
+
+/* ===========================
+   EXPAND TOGGLE BUTTON
+   =========================== */
+
+.expand-toggle {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid rgba(216, 184, 119, 0.55);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: 0.22s ease;
+  backdrop-filter: blur(5px);
+}
+
+.expand-toggle:hover {
+  background: rgba(216, 184, 119, 0.18);
+  border-color: var(--gold);
+}
+
+.expand-toggle i {
+  transition: transform 0.22s ease;
+}
+
+.expand-toggle.open i {
+  transform: rotate(90deg);
+}
+
+
+/* ===========================
+   ACTION BUTTONS (View / Edit / Delete)
+   =========================== */
+
+.dept-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill-btn {
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.6);
+  background: transparent;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  cursor: pointer;
+  color: var(--text);
+  transition: var(--transition-fast);
+}
+
+.pill-btn:hover {
+  border-color: var(--gold-soft);
+  background: rgba(216, 184, 119, 0.12);
+}
+
+/* Inner actions in year/sem table reuse same pill style */
+.yearsem-table .pill-btn {
+  padding: 3px 9px;
+  font-size: 0.76rem;
+}
+
+
+/* ===========================
+   EXPANDED SECTION (Years/Sems)
+   =========================== */
+
+.expand-row {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root.light .expand-row {
+  background: #fdfbf7;
+}
+
+.expand-inner {
+  padding: 12px 13px;
+  border-radius: 14px;
+  border: 1px dashed rgba(216, 184, 119, 0.6);
+  background: radial-gradient(circle at top left,
+      rgba(216, 184, 119, 0.10),
+      transparent);
+}
+
+/* Header */
+.expand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.expand-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.expand-header-left span:first-child {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.expand-header-left span:last-child {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Add Year button inside expanded area */
+.expand-add-btn {
+  border-radius: 999px;
+  border: 1px solid rgba(216, 184, 119, 0.6);
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.expand-add-btn:hover {
+  background: rgba(216, 184, 119, 0.16);
+}
+
+/* Empty state text inside expanded */
+.expand-empty {
+  padding: 8px 4px 4px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+
+/* ===========================
+   INNER TABLE (Years / Sems)
+   =========================== */
+
+.yearsem-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+}
+
+.yearsem-table th {
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.yearsem-table td {
+  padding: 7px 10px;
+  font-size: 0.8rem;
+}
+
+/* Zebra */
+.yearsem-table tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+:root.light .yearsem-table tr:nth-child(even) {
+  background: #faf3e4;
+}
+
+/* Hover */
+.yearsem-table tr {
+  transition: background 0.18s ease;
+}
+
+.yearsem-table tr:hover {
+  background: rgba(216, 184, 119, 0.12);
+}
+
+/* Type badge */
+.yearsem-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(216, 184, 119, 0.18);
+  border: 1px solid rgba(216, 184, 119, 0.7);
+  color: var(--gold-soft);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+
+/* ===========================
+   MODALS
+   =========================== */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 120;
+  padding: 20px;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.modal-backdrop.open {
+  display: flex;
+  opacity: 1;
+}
+
+.modal-card {
+  background: var(--card-bg);
+  border-radius: 20px;
+  border: 1px solid var(--card-border);
+  max-width: 520px;
+  width: 100%;
+  padding: 20px;
+  animation: modalSlide 0.3s ease forwards;
+}
+
+/* Premium close button */
+.modal-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px solid rgba(216, 184, 119, 0.5);
+  background: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.modal-close:hover {
+  border-color: var(--gold);
+  background: rgba(216, 184, 119, 0.2);
+  box-shadow: 0 0 18px rgba(216, 184, 119, 0.45);
+}
+
+/* Modal text + inputs */
+.modal-subtitle {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.modal-form .form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.modal-form label {
+  font-size: 0.8rem;
+}
+
+.modal-form label span {
+  color: var(--gold-soft);
+}
+
+.modal-form input,
+.modal-form select,
+.modal-form textarea {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border-subtle);
+  font-size: 0.85rem;
+  color: var(--text);
+  outline: none;
+}
+
+:root.light .modal-form input,
+:root.light .modal-form select,
+:root.light .modal-form textarea {
+  background: #fdfbf7;
+}
+
+.modal-form input:focus,
+.modal-form select:focus,
+.modal-form textarea:focus {
+  border-color: var(--gold);
+  background: rgba(216, 184, 119, 0.12);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Modal animation */
+@keyframes modalSlide {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* ===========================
+   TOAST
+   =========================== */
+
+#toastContainer {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 200;
+}
+
+.toast {
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: radial-gradient(circle at top left,
+      rgba(216, 184, 119, 0.14),
+      var(--card-bg));
+  border: 1px solid var(--card-border);
+  color: var(--text);
+  font-size: 0.82rem;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  animation: toastIn 0.25s ease forwards;
+}
+
+.toast-success {
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
+.toast-error {
+  border-color: rgba(248, 113, 113, 0.8);
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* ===========================
+   RESPONSIVE
+   =========================== */
+
+@media (max-width: 900px) {
+  .dept-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .dept-hero-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .dept-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .dept-table-card .table-scroll {
+    max-height: 70vh;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ===========================
+   FIX: SELECT DROPDOWN POPUP
+   =========================== */
+
+.modal-card select,
+.filter-select {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+/* Dropdown options styling */
+.modal-card select option,
+.filter-select option {
+  background: var(--card-bg);
+  color: var(--text);
+  padding: 8px;
+}
+
+/* Force popup menu dark for Chrome */
+.modal-card select:focus option,
+.filter-select:focus option {
+  background-color: var(--card-bg);
+  color: var(--text);
+}
+
+/* Firefox override */
+@-moz-document url-prefix() {
+  .modal-card select option,
+  .filter-select option {
+    background: var(--card-bg) !important;
+    color: var(--text) !important;
+  }
+}
+
+/* Fix dropdown border + glow */
+.modal-card select:focus,
+.filter-select:focus {
+  border-color: var(--gold-soft) !important;
+  box-shadow: 0 0 6px rgba(216, 184, 119, 0.35);
+}
+
+/* ===========================
+   FIX: GOLD CURVE LEAK ON RIGHT SIDE
+   =========================== */
+
+.dept-table-card {
+  overflow: hidden;     /* Prevents gold swoosh overflow */
+  position: relative;
+  border-radius: 20px !important;
+}
+
+.dept-table-card::after {
+  display: none !important;  /* Disable weird gold curve */
+}
+
+.expand-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 4px;
+}
+
+.pill-btn.delete-btn {
+  border-color: rgba(255, 80, 80, 0.6);
+  color: rgb(255, 110, 110);
+}
+
+.pill-btn.delete-btn:hover {
+  background: rgba(255, 60, 60, 0.18);
+  border-color: rgb(255, 90, 90);
+  color: white;
+}
+

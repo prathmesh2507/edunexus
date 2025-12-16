@@ -38,20 +38,14 @@
         <!-- RIGHT -->
         <div class="header-right">
 
-            <!-- Theme Toggle -->
-            <button id="themeToggle">
-                <span class="icon sun">☀️</span>
-                <span class="icon moon">🌙</span>
-            </button>
-
             <!-- Profile -->
             <div class="profile-chip">
-                <div class="profile-avatar">P</div>
-                <div class="profile-info">
-                    <span id="profileName">Prathmesh</span>
-                    <span>Manager</span>
-                </div>
-            </div>
+        <div class="profile-avatar">P</div>
+        <div class="profile-info">
+          <span id="profileName">Prathmesh</span>
+          <span>Manager</span>
+        </div>
+      </div>
 
         </div>
     </div>
@@ -59,58 +53,70 @@
     <!-- ===========================
          SIDEBAR
     ============================ -->
-    <div class="hamburger" id="hamburgerBtn">
+    <button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
         <span></span>
+    </button>
+
+    <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <nav>
+      <ul class="sidebar-nav">
+        <li>
+          <a href="index.html" class="sidebar-link">
+            <i class="ph ph-gauge icon"></i>
+            <span class="label">Dashboard</span>
+          </a>
+        </li>
+        <li>
+          <a href="departments.html" class="sidebar-link">
+            <i class="ph ph-buildings icon"></i>
+            <span class="label">Departments</span>
+          </a>
+        </li>
+        <li>
+          <a href="admins.html" class="sidebar-link active">
+            <i class="ph ph-user-gear icon"></i>
+            <span class="label">Admins</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-chart-line-up icon"></i>
+            <span class="label">Analytics</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" class="sidebar-link">
+            <i class="ph ph-gear icon"></i>
+            <span class="label">Settings</span>
+          </a>
+        </li>
+        <li>
+          <a href="#" id="logoutBtn" class="sidebar-link">
+            <i class="ph ph-sign-out icon"></i>
+            <span class="label">Logout</span>
+          </a>
+        </li>
+      </ul>
+    </nav>
+    <div class="sidebar-footer">
+    <div class="sidebar-theme-switch">
+    <span class="icon moon">🌙</span>
+
+    <div id="themeSwitch" class="switch-track">
+        <div class="switch-thumb"></div>
     </div>
 
-    <aside class="sidebar" id="sidebar">
-        <ul class="sidebar-nav">
+    <span class="icon sun">☀️</span>
+</div>
+    
 
-            <li>
-                <a href="#" class="sidebar-link active">
-                    <i class="ph ph-chart-bar icon"></i>
-                    <span class="label">Dashboard</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#" class="sidebar-link">
-                    <i class="ph ph-buildings icon"></i>
-                    <span class="label">Departments</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#" class="sidebar-link">
-                    <i class="ph ph-users-three icon"></i>
-                    <span class="label">Admins</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#" class="sidebar-link">
-                    <i class="ph ph-chart-line-up icon"></i>
-                    <span class="label">Analytics</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#" class="sidebar-link">
-                    <i class="ph ph-gear icon"></i>
-                    <span class="label">Settings</span>
-                </a>
-            </li>
-
-            <li>
-                <a href="#" id="logoutBtn" class="sidebar-link">
-                    <i class="ph ph-sign-out icon"></i>
-                    <span class="label">Logout</span>
-                </a>
-            </li>
-
-        </ul>
-    </aside>
-
+<!-- MINI ICON (only for collapsed sidebar) -->
+<div id="miniThemeBtn" class="sidebar-mini-theme-btn">
+    🌙
+</div>
+  </aside>
+  </div>
     <!-- ===========================
          MAIN CONTENT
     ============================ -->
@@ -145,22 +151,20 @@
         </div>
 
         <!-- DEPARTMENT TABLE -->
-        <div class="section-block card">
+        <div class="section-block card logs-card">
 
             <div class="section-header">
-                <h2 class="section-title">Departments Overview</h2>
+                <h2 class="section-title">Departments</h2>
                 <input type="text" class="search-input" id="deptSearch" placeholder="🔍 Search departments...">
             </div>
 
-            <div class="table-wrapper">
+            <div class="table-scroll">
                 <table class="table" id="deptTable">
                     <thead>
                         <tr>
                             <th>Key</th>
                             <th>Name</th>
                             <th>Description</th>
-                            <th>Admins</th>
-                            <th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -175,7 +179,7 @@
         <div class="section-block card logs-card">
             <h2 class="section-title mb-16">Latest Logs</h2>
 
-            <div class="table-wrapper">
+            <div class="table-scroll">
                 <table class="table logs-table" id="logsTable">
                     <thead>
                         <tr>
@@ -195,7 +199,8 @@
     </main>
 
     <!-- MANAGER JS -->
-     <script src="../assets/js/auth.js"></script>
+    <script src="../assets/js/auth.js"></script>
+    <script src="../assets/js/global.js"></script>
     <script src="../assets/js/manager.js"></script>
 
 </body>
