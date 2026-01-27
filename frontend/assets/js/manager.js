@@ -11,44 +11,22 @@ function getThemeColors() {
 }
 
 // ==========================
-// FETCH MANAGER PROFILE (/auth/me)
-// ==========================
-async function loadProfile() {
-  try {
-    const res = await authFetch(`${API}/auth/me`);
-    if (!res.ok) throw new Error();
-
-    const user = await res.json();
-    document.getElementById("mgrName").innerHTML =
-      `${user.full_name} <span style='font-size:0.7rem;'>(${user.role})</span>`;
-    document.getElementById("profileName").innerText = user.full_name[0];
-  } catch (err) {
-    clearAuth();
-    window.location.href = "/index.html";
-  }
-}
-
-// ==========================
 // DEMO STATS
 // ==========================
 async function loadStats() {
-  const demo = {
-    departments: 8,
-    admins: 5,
-    teachers: 25,
-    students: 320,
-    users: 350,
-    librarians: 7,
-  };
+  const res = await authFetch(`${API}/manager/dashboard`);
+  const data = await res.json();
+
+  if (!res.ok) throw new Error("Failed to load dashboard stats");
 
   const stats = [
-    { label: "Total Departments", value: demo.departments, icon: "ph-buildings" },
-    { label: "Total Admins", value: demo.admins, icon: "ph-user-gear" },
-    { label: "Total Teachers", value: demo.teachers, icon: "ph-chalkboard-teacher" },
-    { label: "Total Students", value: demo.students, icon: "ph-student" },
-    { label: "Total Users", value: demo.users, icon: "ph-users-three" },
-    { label: "Total Librarians", value: demo.librarians, icon: "ph-book" },
-  ];
+    { label: "Total Departments", value: data.stats.total_departments, icon: "ph-buildings" },
+    { label: "Total Users", value: data.stats.total_users, icon: "ph-users-three" },
+    { label: "Total Admins", value: data.stats.admins, icon: "ph-user-gear" },
+    { label: "Total Teachers", value: data.stats.teachers, icon: "ph-chalkboard-teacher" },
+    { label: "Total Librarians", value: data.stats.librarians, icon: "ph-book" },
+    { label: "Total Students", value: data.stats.students, icon: "ph-student" },
+    ];
 
   const grid = document.getElementById("statsGrid");
   grid.innerHTML = "";
@@ -66,6 +44,7 @@ async function loadStats() {
   });
 }
 
+
 // ==========================
 // PIE CHART (ROLE DISTRIBUTION)
 // ==========================
@@ -74,13 +53,12 @@ async function loadRoleChart() {
   const ctx = document.getElementById("roleChart");
   if (!ctx) return;
 
-  const demo = {
-    Students: 320,
-    Teachers: 250,
-    Admins: 5,
-    Librarians: 7,
-  };
+  const res = await authFetch(`${API}/manager/role-distribution`);
+  const data = await res.json();
 
+  if (!res.ok) throw new Error("Failed to load role distribution");
+
+  const roles = data.roles;
   const theme = getThemeColors();
 
   if (roleChart) roleChart.destroy();
@@ -88,40 +66,32 @@ async function loadRoleChart() {
   roleChart = new Chart(ctx, {
     type: "doughnut",
     data: {
-      labels: Object.keys(demo),
-      datasets: [
-        {
-          data: Object.values(demo),
-          backgroundColor: [
-            "#f4d38e", // Students
-            "#e3bc70", // Teachers
-            "#c89c55", // Admins
-            "#a97b3a", // Librarians
-          ],
-        },
-      ],
+      labels: Object.keys(roles).map(r => r.toUpperCase()),
+      datasets: [{
+        data: Object.values(roles),
+        backgroundColor: [
+          "#f4d38e",
+          "#e3bc70",
+          "#c89c55",
+          "#a97b3a",
+          "#8b6a3f",
+        ],
+      }],
     },
     options: {
       responsive: true,
       plugins: {
         legend: {
           position: "right",
-          labels: {
-            boxWidth: 13,
-            font: { size: 11 },
-            color: theme.text,
-          },
+          labels: { color: theme.text, font: { size: 11 } },
         },
       },
-      animation: {
-        animateScale: true,
-        animateRotate: true,
-        duration: 900,
-      },
       cutout: "60%",
+      animation: { duration: 900 },
     },
   });
 }
+
 
 // ==========================
 // BAR CHART (STUDENTS PER DEPT)
@@ -131,13 +101,12 @@ async function loadDeptChart() {
   const ctx = document.getElementById("deptChart");
   if (!ctx) return;
 
-  const demo = {
-    Science: 24,
-    Arts: 36,
-    Engineering: 30,
-    Law: 22,
-  };
+  const res = await authFetch(`${API}/manager/student-distribution`);
+  const data = await res.json();
 
+  if (!res.ok) throw new Error("Failed to load student distribution");
+
+  const dist = data.distribution;
   const theme = getThemeColors();
 
   if (deptChart) deptChart.destroy();
@@ -145,14 +114,12 @@ async function loadDeptChart() {
   deptChart = new Chart(ctx, {
     type: "bar",
     data: {
-      labels: Object.keys(demo),
-      datasets: [
-        {
-          label: "Students",
-          data: Object.values(demo),
-          backgroundColor: "#e3b35a",
-        },
-      ],
+      labels: Object.keys(dist),
+      datasets: [{
+        label: "Students",
+        data: Object.values(dist),
+        backgroundColor: "#e3b35a",
+      }],
     },
     options: {
       responsive: true,
@@ -163,90 +130,131 @@ async function loadDeptChart() {
         },
         y: {
           beginAtZero: true,
-          ticks: { stepSize: 10, color: theme.muted, font: { size: 11 } },
+          ticks: { color: theme.muted, stepSize: 10 },
           grid: { color: theme.border },
         },
       },
       plugins: {
-        legend: {
-          display: true,
-          labels: { font: { size: 11 }, color: theme.text },
-        },
+        legend: { labels: { color: theme.text } },
       },
       animation: { duration: 800 },
     },
   });
 }
 
-// ==========================
-// DEPT TABLE (DEMO DATA)
-// ==========================
 async function loadDepartments() {
   const tbody = document.querySelector("#deptTable tbody");
+  if (!tbody) return;
 
-  const demo = [
-    { name: "Science", admins: "View", key: "DEPT-SCI-001" },
-    { name: "Mathematics", admins: "View", key: "DEPT-MATH-002" },
-    { name: "Literature", admins: "View", key: "DEPT-LIT-003" },
-    { name: "Physics", admins: "View", key: "DEPT-PHY-004" },
-    { name: "Economics", admins: "0", key: "DEPT-ECO-005" },
-    { name: "Science", admins: "View", key: "DEPT-SCI-001" },
-    { name: "Mathematics", admins: "View", key: "DEPT-MATH-002" },
-  ];
+  tbody.innerHTML = `
+    <tr>
+      <td colspan="3" style="text-align:center;opacity:0.6;">Loading...</td>
+    </tr>
+  `;
 
-  tbody.innerHTML = "";
+  try {
+    const res = await authFetch(`${API}/manager/departments`);
+    const data = await res.json();
 
-  demo.forEach((d) => {
-    tbody.innerHTML += `
-      <tr class="fade-in">
-        <td>${d.key}</td>
-        <td>${d.name}</td>
-        <td>-</td>
+    if (!res.ok) throw new Error("Failed to load departments");
+
+    tbody.innerHTML = "";
+
+    if (!data.departments || data.departments.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="3" style="text-align:center;opacity:0.6;">
+            No departments found
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    data.departments.forEach((d) => {
+      tbody.innerHTML += `
+        <tr class="fade-in">
+          <td>${d.department_key}</td>
+          <td>${d.name}</td>
+          <td>${d.description || "-"}</td>
+        </tr>
+      `;
+    });
+
+  } catch (err) {
+    console.error(err);
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="3" style="text-align:center;color:#ff7b7b;">
+          Failed to load departments
+        </td>
       </tr>
     `;
-  });
-
-  const search = document.getElementById("deptSearch");
-  if (search && !search._bound) {
-    search.addEventListener("keyup", function () {
-      const term = this.value.toLowerCase();
-      const rows = document.querySelectorAll("#deptTable tbody tr");
-      rows.forEach((r) => {
-        r.style.display = r.innerText.toLowerCase().includes(term) ? "" : "none";
-      });
-    });
-    search._bound = true;
   }
 }
 
-// ==========================
-// LOGS TABLE (DEMO)
-// ==========================
+
 async function loadLogs() {
   const tbody = document.querySelector("#logsTable tbody");
+  if (!tbody) return;
 
-  const demo = [
-    { action: "Updated student data", by: "Admin", when: "2 hours ago" },
-    { action: "Generated report", by: "Manager", when: "5 hours ago" },
-    { action: "User login", by: "Student", when: "1 day ago" },
-    { action: "prathmesh@gmail.com", by: "System", when: "1 day ago" },
-    { action: "Updated student data", by: "Admin", when: "2 hours ago" },
-    { action: "Generated report", by: "Manager", when: "5 hours ago" },
-  ];
+  tbody.innerHTML = `
+    <tr>
+      <td colspan="4" style="text-align:center;opacity:0.6;">Loading...</td>
+    </tr>
+  `;
 
-  tbody.innerHTML = "";
+  try {
+    const res = await authFetch(`${API}/manager/logs`);
+    const data = await res.json();
 
-  demo.forEach((l) => {
-    tbody.innerHTML += `
-      <tr class="fade-in">
-        <td class="log-action">${l.action}</td>
-        <td>${l.by}</td>
-        <td>-</td>
-        <td class="log-time">${l.when}</td>
+    if (!res.ok) throw new Error("Failed to load logs");
+
+    tbody.innerHTML = "";
+
+    if (!data.logs || data.logs.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="4" style="text-align:center;opacity:0.6;">
+            No logs available
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    data.logs.forEach((log) => {
+      const when = log.timestamp
+        ? new Date(log.timestamp).toLocaleString()
+        : "-";
+
+      const info =
+        log.department_key ||
+        log.admin_id ||
+        "-";
+
+      tbody.innerHTML += `
+        <tr class="fade-in">
+          <td class="log-action">${log.action}</td>
+          <td>${log.by || "-"}</td>
+          <td>${info}</td>
+          <td class="log-time">${when}</td>
+        </tr>
+      `;
+    });
+
+  } catch (err) {
+    console.error(err);
+    tbody.innerHTML = `
+      <tr>
+        <td colspan="4" style="text-align:center;color:#ff7b7b;">
+          Failed to load logs
+        </td>
       </tr>
     `;
-  });
+  }
 }
+
 
 // ==========================
 // INIT (uses global layout)
@@ -266,7 +274,7 @@ async function init() {
   await loadStats();
   await loadRoleChart();
   await loadDeptChart();
-  await loadDepartments();
+  await loadDepartments();   
   await loadLogs();
 }
 

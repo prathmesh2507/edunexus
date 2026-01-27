@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>System Branding | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- GLOBAL THEME -->
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/departments.css" />
+  <link rel="stylesheet" href="../assets/css/backup.css" />
+  <link rel="stylesheet" href="../assets/css/settings.css" />
+
+  <!-- FONTS -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- ICONS -->
+  <script src="https://unpkg.com/phosphor-icons"></script>
+</head>
+
+<body
+  data-page-title="MANAGE BACKUPS"
+  data-page-description="Secure system data and manage backups"
+>
+
+  <!-- =========================
+       MAIN CONTENT
+  ========================== -->
+  <main class="main-content">
+
+    <!-- HERO -->
+    <section class="card settings-hero fade-in">
+      <div>
+        <div class="settings-pill">Structure • Backup</div>
+        <h2>Backup & Restore</h2>
+        <p>Securely export or restore system data.</p>
+      </div>
+    </section>
+
+    <!-- CREATE BACKUP -->
+     <!-- GRID: CREATE + RESTORE -->
+<div class="settings-grid">
+
+  <!-- CREATE BACKUP -->
+  <section class="card settings-card fade-in">
+    <h3>Create Backup</h3>
+    <p class="text-muted">
+      Export system data. <strong>JSON is required for restore.</strong>
+    </p>
+
+    <div class="action-row">
+      <button class="btn-gold" onclick="downloadBackup('json')">JSON</button>
+      <button class="btn-gold" onclick="downloadBackup('pdf')">PDF</button>
+      <button class="btn-gold" onclick="downloadBackup('xlsx')">Excel</button>
+      <button class="btn-gold" onclick="downloadBackup('docx')">Word</button>
+    </div>
+  </section>
+
+  <!-- RESTORE SYSTEM -->
+  <section class="card settings-card danger-card fade-in">
+    <h3>Restore System</h3>
+    <p class="danger-text">
+      This will permanently overwrite existing data.
+      <strong>Only JSON backups are supported.</strong>
+    </p>
+
+    <div class="restore-row">
+      <input type="file" id="restoreFile" accept=".json" />
+      <button class="btn-danger" onclick="openRestoreModal()">
+        Restore System
+      </button>
+    </div>
+  </section>
+
+</div>
+
+<!-- SCHEDULE BACKUPS (FULL WIDTH) -->
+<section class="card settings-card fade-in">
+  <h3>Scheduled Backups</h3>
+  <p class="text-muted">Automatically create backups on a schedule.</p>
+
+  <div class="schedule-row">
+    <select id="backupFrequency">
+      <option value="daily">Daily</option>
+      <option value="weekly">Weekly</option>
+    </select>
+
+    <input type="time" id="backupTime" />
+
+    <button class="btn-gold" onclick="saveBackupSchedule()">
+      Save Schedule
+    </button>
+  </div>
+
+  <p class="next-run" id="nextBackupRun">No schedule configured.</p>
+</section>
+
+
+
+  </main>
+
+  <div class="modal-overlay" id="restoreModal">
+  <div class="modal danger">
+    <h3>Confirm Restore</h3>
+    <p>Type <strong>RESTORE</strong> to confirm.</p>
+
+    <input type="text" id="restoreConfirmInput" placeholder="Type RESTORE" />
+
+    <div class="modal-actions">
+      <button class="btn-outline" onclick="closeRestoreModal()">Cancel</button>
+      <button class="btn-danger" id="confirmRestoreBtn" disabled>Confirm Restore</button>
+    </div>
+  </div>
+</div>
+
+
+  <!-- TOASTS -->
+  <div id="toastContainer"></div>
+
+  <script>
+  window.API_BASE = "http://localhost:5000";
+</script>
+  <!-- GLOBAL JS -->
+  <script src="../assets/js/auth.js"></script>
+  <script src="../assets/js/global.js"></script>
+  <script>
+  loadManagerLayout();   <!-- 👈 THIS WAS MISSING -->
+</script>
+
+  <!-- PAGE JS -->
+  <script src="../assets/js/settings.js"></script>
+
+  
+
+</body>
+</html>

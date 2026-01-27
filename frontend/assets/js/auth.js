@@ -5,7 +5,10 @@
  * - authFetch() with auto-refresh
  */
 
-const API = window.location.origin;
+const API =
+  window.API_BASE ||
+  window.location.origin;
+
 
 // 🧠 Simple obfuscation (not hardcore crypto, but better than plain text)
 const SECRET_SALT = "edunexus_salt_v1";
@@ -128,4 +131,15 @@ async function authFetch(url, options = {}) {
   }
 
   return res;
+}
+
+async function logoutUser() {
+  try {
+    await authFetch(`${API}/auth/logout`, { method: "POST" });
+  } catch (e) {
+    console.warn("Logout request failed", e);
+  } finally {
+    clearAuth();
+    window.location.href = "/index.html";
+  }
 }

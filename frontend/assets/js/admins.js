@@ -176,21 +176,35 @@ function renderAdmins() {
    EXPAND TOGGLE
 ========================== */
 document.addEventListener("click", (e) => {
-  const btn = e.target.closest(".expand-toggle");
-  if (!btn) return;
+  const toggle = e.target.closest(".expand-toggle");
+  if (!toggle) return;
 
-  const row = btn.closest("tr");
-  const exp = row.nextElementSibling;
-  const open = exp.style.display === "table-row";
+  const deptKey = toggle.dataset.expand;
+  const expandRow = document.querySelector(
+    `tr.expand-row[data-expand-row-for="${deptKey}"]`
+  );
 
-  document.querySelectorAll(".expand-row").forEach((r) => (r.style.display = "none"));
-  document.querySelectorAll(".expand-toggle").forEach((b) => b.classList.remove("open"));
+  if (!expandRow) return;
 
-  if (!open) {
-    exp.style.display = "table-row";
-    btn.classList.add("open");
+  const isOpen = expandRow.classList.contains("active");
+
+  // close all others (same as admins page)
+  document.querySelectorAll(".expand-row.active").forEach((row) => {
+    row.classList.remove("active");
+    row.style.display = "none";
+  });
+
+  document.querySelectorAll(".expand-toggle.open").forEach((btn) =>
+    btn.classList.remove("open")
+  );
+
+  if (!isOpen) {
+    expandRow.classList.add("active");
+    expandRow.style.display = "table-row";
+    toggle.classList.add("open");
   }
 });
+
 
 /* ==========================
    ASSIGNMENT MODALS
@@ -316,7 +330,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (window.AppLayout && typeof AppLayout.initLayout === "function") {
     AppLayout.initLayout();
   }
-
+  loadProfile();
   seedDemoData();   // remove when backend ready
   renderAdmins();
 });
@@ -341,4 +355,40 @@ unifiedFilter?.addEventListener("change", (e) => {
   }
 
   renderAdmins();
+});
+
+
+document.getElementById("btnCreateAdmin")?.addEventListener("click", () => {
+  openModal("createAdminModal");
+});
+
+createAdminForm?.addEventListener("submit", (e) => {
+  e.preventDefault();
+
+  const name = newAdminName.value.trim();
+  const username = newAdminUsername.value.trim();
+  const email = newAdminEmail.value.trim();
+
+  if (!name || !username || !email) {
+    showToast("All fields are required", "error");
+    return;
+  }
+
+  // DEMO ADMIN (frontend only)
+  admins.push({
+    id: Date.now().toString(),
+    admin_key: `ADM-${Math.floor(100 + Math.random() * 900)}`,
+    name,
+    username,
+    email,
+    role: "Admin",
+    status: "active",
+    department_key: null,
+    department_name: null,
+    created_at: new Date().toISOString().split("T")[0]
+  });
+
+  closeModal("createAdminModal");
+  renderAdmins();
+  showToast("Admin created (demo mode)");
 });

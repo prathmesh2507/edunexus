@@ -21,106 +21,18 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 
-<body>
+<body
+  data-page-title="SYSTEM DASHBOARD"
+  data-page-description="System overview & key insights"
+>
 
-    <!-- ===========================
-         FIXED HEADER
-    ============================ -->
-    <div class="header-strip">
 
-        <!-- LEFT -->
-        <div class="header-title">
-            <span>Welcome back,</span>
-            <h1 class="gold-text" id="mgrName">PRATHMESH (Manager)</h1>
-            <p>System Overview Dashboard</p>
-        </div>
-
-        <!-- RIGHT -->
-        <div class="header-right">
-
-            <!-- Profile -->
-            <div class="profile-chip">
-        <div class="profile-avatar">P</div>
-        <div class="profile-info">
-          <span id="profileName">Prathmesh</span>
-          <span>Manager</span>
-        </div>
-      </div>
-
-        </div>
-    </div>
-
-    <!-- ===========================
-         SIDEBAR
-    ============================ -->
-    <button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
-        <span></span>
-    </button>
-
-    <!-- SIDEBAR -->
-  <aside class="sidebar" id="sidebar">
-    <nav>
-      <ul class="sidebar-nav">
-        <li>
-          <a href="index.html" class="sidebar-link">
-            <i class="ph ph-gauge icon"></i>
-            <span class="label">Dashboard</span>
-          </a>
-        </li>
-        <li>
-          <a href="departments.html" class="sidebar-link">
-            <i class="ph ph-buildings icon"></i>
-            <span class="label">Departments</span>
-          </a>
-        </li>
-        <li>
-          <a href="admins.html" class="sidebar-link active">
-            <i class="ph ph-user-gear icon"></i>
-            <span class="label">Admins</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" class="sidebar-link">
-            <i class="ph ph-chart-line-up icon"></i>
-            <span class="label">Analytics</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" class="sidebar-link">
-            <i class="ph ph-gear icon"></i>
-            <span class="label">Settings</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" id="logoutBtn" class="sidebar-link">
-            <i class="ph ph-sign-out icon"></i>
-            <span class="label">Logout</span>
-          </a>
-        </li>
-      </ul>
-    </nav>
-    <div class="sidebar-footer">
-    <div class="sidebar-theme-switch">
-    <span class="icon moon">🌙</span>
-
-    <div id="themeSwitch" class="switch-track">
-        <div class="switch-thumb"></div>
-    </div>
-
-    <span class="icon sun">☀️</span>
-</div>
-    
-
-<!-- MINI ICON (only for collapsed sidebar) -->
-<div id="miniThemeBtn" class="sidebar-mini-theme-btn">
-    🌙
-</div>
-  </aside>
-  </div>
     <!-- ===========================
          MAIN CONTENT
     ============================ -->
     <main class="main-content">
+
+        
 
         <!-- STATS GRID -->
         <div class="stats-grid" id="statsGrid"></div>
@@ -198,9 +110,17 @@
 
     </main>
 
+    
+    <script>
+  window.API_BASE = "http://localhost:5000";
+</script>
     <!-- MANAGER JS -->
     <script src="../assets/js/auth.js"></script>
     <script src="../assets/js/global.js"></script>
+    <script>
+  loadManagerLayout();   <!-- 👈 THIS WAS MISSING -->
+</script>
+
     <script src="../assets/js/manager.js"></script>
 
 </body>

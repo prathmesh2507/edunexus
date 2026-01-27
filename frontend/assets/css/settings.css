@@ -1,0 +1,295 @@
+/* ===========================
+   SETTINGS PAGE (SYSTEM BRANDING)
+   =========================== */
+
+/* Hero */
+.settings-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  background: radial-gradient(
+    circle at top left,
+    rgba(216, 184, 119, 0.14),
+    var(--card-bg)
+  );
+}
+
+.settings-hero h2 {
+  font-size: 1.45rem;
+  margin-bottom: 6px;
+}
+
+.settings-hero p {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+}
+
+/* Pill */
+.settings-pill {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 184, 119, 0.45);
+  margin-bottom: 6px;
+  color: var(--text-muted);
+}
+
+/* Main card */
+.settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: radial-gradient(
+    circle at top right,
+    rgba(216, 184, 119, 0.12),
+    var(--card-bg)
+  );
+}
+
+/* Groups */
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-group h3 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.settings-group p {
+  font-size: 0.82rem;
+}
+
+/* Divider */
+.settings-divider {
+  border: none;
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    rgba(216, 184, 119, 0.5),
+    transparent
+  );
+  margin: 6px 0;
+}
+
+/* Row (input + button) */
+.settings-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 4px;
+}
+
+.settings-row input {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 0.9rem;
+  outline: none;
+  transition: var(--transition-fast);
+}
+
+:root.light .settings-row input {
+  background: #fdfbf7;
+}
+
+.settings-row input:focus {
+  border-color: var(--gold-soft);
+  background: rgba(216, 184, 119, 0.12);
+}
+
+/* Upload blocks */
+.settings-upload {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 6px;
+}
+
+.settings-upload img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+/* Wide background preview */
+.settings-upload.wide img {
+  width: 240px;
+  height: 96px;
+}
+
+/* File input */
+.settings-upload input[type="file"] {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Responsive */
+@media (max-width: 700px) {
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-upload {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .settings-upload.wide img {
+    width: 100%;
+    height: 120px;
+  }
+}
+
+/* ===========================
+   CARD SEPARATION & DEPTH
+=========================== */
+
+.settings-card {
+  margin-bottom: 22px;
+  position: relative;
+}
+
+.settings-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 0 rgba(216,184,119,0);
+  transition: 0.3s ease;
+  pointer-events: none;
+}
+
+.settings-card:hover::after {
+  box-shadow: 0 0 28px rgba(216,184,119,0.25);
+}
+
+/* ===========================
+   UPLOAD UI (CUSTOM BUTTON)
+=========================== */
+
+.upload-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.upload-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  background: linear-gradient(120deg, var(--gold), var(--gold-soft));
+  color: #1a1308;
+  font-weight: 500;
+  width: fit-content;
+  box-shadow: 0 6px 18px rgba(216,184,119,0.45);
+  transition: 0.25s ease;
+}
+
+.upload-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px rgba(216,184,119,0.6);
+}
+
+.file-name {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* ===========================
+   IMAGE PREVIEWS (PREMIUM)
+=========================== */
+
+.settings-upload img {
+  background: radial-gradient(circle at top left,
+    rgba(216,184,119,0.12),
+    rgba(255,255,255,0.04));
+  box-shadow: inset 0 0 0 1px rgba(216,184,119,0.4);
+}
+
+/* ===========================
+   GRID LAYOUT (DESKTOP/TABLET)
+=========================== */
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+  margin-bottom: 22px;
+}
+
+/* Tablet & Desktop */
+@media (min-width: 768px) {
+  .settings-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ===========================
+   CENTER CONTENT ON MOBILE
+=========================== */
+
+@media (max-width: 640px) {
+
+  .settings-upload {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .upload-box {
+    align-items: center;
+  }
+
+  .upload-btn {
+    margin: 0 auto;
+  }
+
+  .settings-upload img {
+    margin: 0 auto;
+  }
+
+  .settings-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .settings-row button {
+    align-self: center;
+  }
+}
+
+/* ===========================
+   BACKGROUND IMAGE CARD
+=========================== */
+
+.bg-card .settings-upload.wide img {
+  width: 100%;
+  height: 280px;
+  object-fit: cover;
+  border-radius: 18px;
+}
+
+/* Bigger image on desktop */
+@media (min-width: 1024px) {
+  .bg-card .settings-upload.wide img {
+    height: 360px;
+  }
+}

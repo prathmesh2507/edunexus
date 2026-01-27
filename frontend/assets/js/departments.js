@@ -1,35 +1,77 @@
 // departments.js
-// NOTE: API comes from auth.js (window.location.origin)
 const MANAGER_API = `${API}/manager`;
+const yearSemLoaded = {}; // deptKey → true/false
 
-// ==========================
-// PROFILE + COMMON HEADER
-// ==========================
-async function loadProfile() {
+let pendingDelete = null;
+let editingYear = null;
+
+
+
+function normalizeYearSemType(type) {
+  if (!type) return null;
+
+  const t = type.toLowerCase();
+  if (t.startsWith("sem")) return "sem";
+  if (t.startsWith("year")) return "year";
+
+  return null;
+}
+
+
+function openEditDepartment(deptKey) {
+  const dept = departments.find(d => d.department_key === deptKey);
+  if (!dept) {
+    showToast("Department not found", "error");
+    return;
+  }
+
+  document.getElementById("editDeptKey").value = dept.department_key;
+  document.getElementById("editDeptName").value = dept.name || "";
+  document.getElementById("editDeptDescription").value = dept.description || "";
+
+  openModal("editDeptModal");
+}
+
+document.getElementById("editDeptForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const deptKey = document.getElementById("editDeptKey").value;
+  const name = document.getElementById("editDeptName").value.trim();
+  const description = document.getElementById("editDeptDescription").value.trim();
+
+  if (!name) {
+    showToast("Department name is required", "warning");
+    return;
+  }
+
   try {
-    const res = await authFetch(`${API}/auth/me`);
+    const res = await authFetch(
+  `${MANAGER_API}/update-department`,
+  {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      department_key: deptKey,
+      name,
+      description
+    })
+  }
+);
+
+
     if (!res.ok) throw new Error();
 
-    const user = await res.json();
-    const mgrNameEl = document.getElementById("mgrName");
-    const profileNameEl = document.getElementById("profileName");
-    const avatarEl = document.querySelector(".profile-avatar");
+    closeModal("editDeptModal");
+    showToast("Department updated successfully", "success");
+    await loadDepartments();
 
-    if (mgrNameEl) {
-      mgrNameEl.innerHTML = `${user.full_name} <span style="font-size:0.7rem;">(${user.role})</span>`;
-    }
-    if (profileNameEl) {
-      profileNameEl.innerText = user.full_name;
-    }
-    if (avatarEl) {
-      avatarEl.textContent = user.full_name?.[0]?.toUpperCase() || "M";
-    }
-  } catch (err) {
-    console.warn("Profile load failed, redirecting to login", err);
-    clearAuth();
-    window.location.href = "/index.html";
+  } catch {
+    showToast("Failed to update department", "error");
   }
-}
+});
+
+
+
 
 // ==========================
 // TOAST UTILS
@@ -78,26 +120,6 @@ let yearSemMap = {};
 let searchTerm = "";
 let currentFilter = "all";
 
-// Some demo data for years/sems (until you create backend GET endpoint)
-const demoYearSem = {
-  "DEPT-CS-123456": [
-    {
-      name: "1st Year",
-      type: "year",
-      start_month: "2024-07",
-      end_month: "2025-05",
-      created_at: new Date().toISOString(),
-    },
-    {
-      name: "2nd Year",
-      type: "year",
-      start_month: "2025-07",
-      end_month: "2026-05",
-      created_at: new Date().toISOString(),
-    },
-  ],
-};
-
 // ==========================
 // FETCH DEPARTMENTS
 // ==========================
@@ -111,57 +133,44 @@ async function loadDepartments() {
     if (!res.ok) throw new Error("Failed to fetch departments");
     const data = await res.json();
 
+    // ✅ Normalize backend data
     departments = (data.departments || []).map((d) => ({
       ...d,
+      department_key: d.department_key || d.key, // ⭐ FIX
       created_at: d.created_at || d.createdAt || null,
     }));
 
-    // init yearSemMap using keys so UI knows them
-    departments.forEach((d) => {
-      if (!yearSemMap[d.department_key]) {
-        yearSemMap[d.department_key] = demoYearSem[d.department_key] || [];
-      }
-    });
   } catch (err) {
-    console.warn("Using demo departments due to error:", err);
+  console.error(err);
+  showToast("Failed to load departments", "error");
+  departments = [];
+}
 
-    // Fallback demo data similar to manager.js style
-    departments = [
-      {
-        department_key: "DEPT-CS-123456",
-        name: "Computer Science",
-        description: "B.Tech in Computer Science",
-        created_at: new Date().toISOString(),
-      },
-      {
-        department_key: "DEPT-ENG-654321",
-        name: "English Literature",
-        description: "BA in English",
-        created_at: new Date().toISOString(),
-      },
-      {
-        department_key: "DEPT-BUS-111222",
-        name: "Business Administration",
-        description: "BBA Department",
-        created_at: new Date().toISOString(),
-      },
-    ];
-
-    departments.forEach((d) => {
-      if (!yearSemMap[d.department_key]) {
-        yearSemMap[d.department_key] = demoYearSem[d.department_key] || [];
-      }
-    });
-  }
+  // ✅ Init year/sem map AFTER departments are final
+  departments.forEach((d) => {
+    if (!yearSemMap[d.department_key]) {
+      yearSemMap[d.department_key] = yearSemMap[d.department_key] || [];
+    }
+  });
 
   updateDeptCount();
   populateDeptSelect();
-  renderDepartmentsTable();
+// 🔥 Load year/sem counts for ALL departments
+await Promise.all(
+  departments.map(async (d) => {
+    await loadYearSemsFromBackend(d.department_key);
+    yearSemLoaded[d.department_key] = true;
+  })
+);
+
+renderDepartmentsTable(); // now counts are correct
+
 
   if (emptyState) {
     emptyState.style.display = departments.length === 0 ? "block" : "none";
   }
 }
+
 
 // ==========================
 // FILTER + SEARCH LOGIC
@@ -236,55 +245,65 @@ function renderDepartmentsTable() {
     tr.dataset.deptKey = key;
 
     tr.innerHTML = `
-      <td>
-        <div class="dept-key-cell">
-          <button class="expand-toggle" data-expand="${key}" title="Toggle structure">
-            <i class="ph ph-caret-right"></i>
-          </button>
-          <span>${key}</span>
-        </div>
-      </td>
-      <td>${name}</td>
-      <td>${desc}</td>
-      <td>${ysLabel}</td>
-      <td>${createdLabel}</td>
-      <td>
-        <div class="dept-actions">
-          <button class="pill-btn edit-dept" data-edit-dept="${key}">
-            Edit
-          </button>
-          <button class="pill-btn delete-btn" data-dept="${key}">
-            Delete
-          </button>
-        </div>
-      </td>
-    `;
+  <td>
+    <button class="expand-toggle" data-expand="${key}" title="Toggle structure">
+      <i class="ph ph-caret-right"></i>
+    </button>
+  </td>
+  <td>
+    <div class="dept-key-cell">
+      <span>${key}</span>
+    </div>
+  </td>
+  <td>${name}</td>
+  <td>${desc}</td>
+  <td class="muted ys-count" data-dept="${key}">
+    ${ysLabel}
+  </td>
+  <td>
+    <div class="dept-actions">
+      <button class="dept-action-btn btn-soft"
+        onclick="openEditDepartment('${key}')">
+        Edit
+      </button>
+
+      <button class="dept-action-btn pill-btn delete-btn"
+        data-dept="${key}">
+        Delete
+      </button>
+    </div>
+  </td>
+`;
+
 
     // Expanded row
     const expandTr = document.createElement("tr");
     expandTr.classList.add("expand-row");
     expandTr.dataset.expandRowFor = key;
-    expandTr.style.display = "none";
 
     const expandTd = document.createElement("td");
-    expandTd.colSpan = 6;
+    expandTd.colSpan = 7;
     expandTd.innerHTML = `
-      <div class="expand-inner">
-        <div class="expand-header">
-          <div class="expand-header-left">
-            <span>Academic Structure — ${name}</span>
-            <span>Years, Semesters and Terms configured under this department.</span>
-          </div>
-          <button class="expand-add-btn" data-add-year="${key}">
-            <i class="ph ph-plus-circle"></i>
-            <span>Add Year / Sem</span>
-          </button>
+  <div class="expand-wrapper">
+    <div class="expand-inner">
+      <div class="expand-header">
+        <div class="expand-header-left">
+          <span>Academic Structure — ${name}</span>
+          <span>Years, Semesters and Terms configured under this department.</span>
         </div>
-        <div class="expand-body" id="expandBody-${key}">
-          <!-- year/sem table injected here -->
-        </div>
+
+        <button class="btn-gold"
+          data-add-year="${key}">
+          + Add Year / Sem
+        </button>
       </div>
-    `;
+
+      <div class="expand-body" id="expandBody-${key}">
+      </div>
+    </div>
+  </div>
+`;
+
     expandTr.appendChild(expandTd);
 
     tbody.appendChild(tr);
@@ -317,7 +336,6 @@ function renderYearSemTable(deptKey) {
           <th>Type</th>
           <th>Start</th>
           <th>End</th>
-          <th>Created</th>
           <th>Actions</th>
         </tr>
       </thead>
@@ -333,12 +351,17 @@ function renderYearSemTable(deptKey) {
         <td><span class="yearsem-badge">${typeLabel || "-"}</span></td>
         <td>${formatMonth(item.start_month)}</td>
         <td>${formatMonth(item.end_month)}</td>
-        <td>${created}</td>
         <td>
-          <button class="pill-btn" data-edit-year="${deptKey}" data-index="${idx}">
-            Edit
-          </button>
-          <button class="pill-btn" data-delete-year="${deptKey}" data-index="${idx}">
+          <button class="dept-action-btn btn-soft"
+  data-index="${idx}"
+  data-dept="${deptKey}"
+  data-id="${item.id || ""}">
+  Edit
+</button>
+
+
+
+          <button class="dept-action-btn pill-btn delete-btn" data-delete-year="${deptKey}" data-index="${idx}">
             Delete
           </button>
         </td>
@@ -416,12 +439,25 @@ function setupModalClose() {
 // CREATE DEPARTMENT
 // ==========================
 function setupCreateDept() {
-  const btnOpen = document.getElementById("btnOpenCreateDept"); // make sure HTML id matches this
+  const btnOpen = document.getElementById("btnOpenCreateDept");
   const emptyBtn = document.getElementById("emptyCreateDeptBtn");
   const form = document.getElementById("createDeptForm");
 
-  btnOpen?.addEventListener("click", () => openModal("createDeptModal"));
-  emptyBtn?.addEventListener("click", () => openModal("createDeptModal"));
+  function openCreateMode() {
+    deptModalMode = "create";
+    editingDeptKey = null;
+
+    document.getElementById("deptName").value = "";
+    document.getElementById("deptDescription").value = "";
+
+    document.querySelector("#createDeptModal h3").innerText = "Create Department";
+    document.querySelector("#createDeptModal .submit-btn").innerText = "Create";
+
+    openModal("createDeptModal");
+  }
+
+  btnOpen?.addEventListener("click", openCreateMode);
+  emptyBtn?.addEventListener("click", openCreateMode);
 
   if (!form) return;
 
@@ -429,54 +465,74 @@ function setupCreateDept() {
     e.preventDefault();
 
     const name = document.getElementById("deptName").value.trim();
-    const description = document
-      .getElementById("deptDescription")
-      .value.trim();
+    const description = document.getElementById("deptDescription").value.trim();
 
     if (!name) {
-      showToast("Department name is required.", "error");
+      showToast("Department name is required", "error");
       return;
     }
 
-    try {
-      const res = await authFetch(`${MANAGER_API}/create-department`, {
-        method: "POST",
-        body: JSON.stringify({ name, description }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        showToast(data.msg || "Failed to create department.", "error");
-        return;
-      }
-
-      const department_key = data.department_key || "DEPT-NEW";
-      const newDept = {
-        department_key,
-        name,
-        description,
-        created_at: new Date().toISOString(),
-      };
-      departments.unshift(newDept);
-      if (!yearSemMap[department_key]) {
-        yearSemMap[department_key] = [];
-      }
-
-      document.getElementById("deptName").value = "";
-      document.getElementById("deptDescription").value = "";
-      updateDeptCount();
-      populateDeptSelect();
-      renderDepartmentsTable();
-      closeModal("createDeptModal");
-
-      showToast("Department created successfully.");
-    } catch (err) {
-      console.error(err);
-      showToast("Error creating department.", "error");
+    // 🔁 SWITCH BASED ON MODE
+    if (deptModalMode === "create") {
+      await createDepartment(name, description);
+    } else if (deptModalMode === "edit") {
+      await updateDepartment(editingDeptKey, name, description);
     }
   });
 }
+
+
+async function createDepartment(name, description) {
+  try {
+    const res = await authFetch(`${MANAGER_API}/create-department`, {
+      method: "POST",
+      body: JSON.stringify({ name, description })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.msg || "Failed to create department", "error");
+      return;
+    }
+
+    showToast("Department created successfully");
+    closeModal("createDeptModal");
+    await loadDepartments();
+
+  } catch (err) {
+    console.error(err);
+    showToast("Create failed", "error");
+  }
+}
+
+async function updateDepartment(deptKey, name, description) {
+  try {
+    const res = await authFetch(`${MANAGER_API}/update-department`, {
+      method: "PUT",
+      body: JSON.stringify({
+        department_key: deptKey,
+        name,
+        description
+      })
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.msg || "Failed to update department", "error");
+      return;
+    }
+
+    showToast("Department updated successfully");
+    closeModal("createDeptModal");
+    await loadDepartments();
+
+  } catch (err) {
+    console.error(err);
+    showToast("Update failed", "error");
+  }
+}
+
+
 
 // ==========================
 // CREATE YEAR / SEM
@@ -505,82 +561,43 @@ function populateDeptSelect() {
   }
 }
 
-function setupCreateYear() {
-  const btnOpenHeader = document.getElementById("btnOpenCreateYear");
+async function setupCreateYear() {
   const form = document.getElementById("createYearForm");
-
-  btnOpenHeader?.addEventListener("click", () => {
-    populateDeptSelect();
-    openModal("createYearModal");
-  });
-
-  if (!form) return;
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
 
     const deptKey = document.getElementById("yearDeptSelect").value;
-    const name = document.getElementById("yearName").value.trim();
-    const type = document.getElementById("yearType").value || "year";
-    const startMonth = document.getElementById("startMonth").value || null;
-    const endMonth = document.getElementById("endMonth").value || null;
-    const description = document
-      .getElementById("yearDescription")
-      .value.trim();
+    const name = document.getElementById("yearName").value;
+    const type = document.getElementById("yearType").value;
+    const start = document.getElementById("startMonth").value;
+    const end = document.getElementById("endMonth").value;
 
-    if (!deptKey || !name) {
-      showToast("Department and Year/Sem name are required.", "error");
-      return;
-    }
-
-    try {
-      const res = await authFetch(`${MANAGER_API}/create-year-sem`, {
-        method: "POST",
-        body: JSON.stringify({
-          department_key: deptKey,
-          name,
-          type,
-          start_month: startMonth,
-          end_month: endMonth,
-          description,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data.msg || "Failed to create year/semester.", "error");
-        return;
-      }
-
-      const newItem = {
+    await authFetch(`${MANAGER_API}/create-year-sem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        department_key: deptKey,
         name,
         type,
-        start_month: startMonth,
-        end_month: endMonth,
-        created_at: new Date().toISOString(),
-        description,
-      };
+        start_month: start,
+        end_month: end
+      })
+    });
 
-      if (!yearSemMap[deptKey]) yearSemMap[deptKey] = [];
-      yearSemMap[deptKey].push(newItem);
+    closeModal("createYearModal");
 
-      // clear
-      document.getElementById("yearName").value = "";
-      document.getElementById("startMonth").value = "";
-      document.getElementById("endMonth").value = "";
-      document.getElementById("yearDescription").value = "";
+    // 🔥 reload from backend
+    await loadYearSemsFromBackend(deptKey);
+    renderYearSemTable(deptKey);
+    renderDepartmentsTable();
+    updateYearSemCountCell(deptKey);
 
-      renderYearSemTable(deptKey);
-      renderDepartmentsTable(); // update counts
-      closeModal("createYearModal");
 
-      showToast("Year / Semester created successfully.");
-    } catch (err) {
-      console.error(err);
-      showToast("Error creating year / semester.", "error");
-    }
+    showToast("Year/Sem created successfully");
   });
 }
+
 
 // ==========================
 // TABLE EVENTS (EXPAND, ADD, DELETE)
@@ -589,18 +606,19 @@ function setupTableEvents() {
   const tbody = document.querySelector("#deptTable tbody");
   if (!tbody) return;
 
-  tbody.addEventListener("click", (e) => {
+  tbody.addEventListener("click", async (e) => {
     const target = e.target;
 
     // Expand from caret or View
     const expandKey =
-      target.getAttribute("data-expand") ||
-      target.closest("[data-expand]")?.getAttribute("data-expand");
+  target.getAttribute("data-expand") ||
+  target.closest("[data-expand]")?.getAttribute("data-expand");
 
-    if (expandKey) {
-      toggleExpand(expandKey);
-      return;
-    }
+if (expandKey) {
+  toggleExpand(expandKey);
+  return;
+}
+
 
     // Add Year/Sem inside expanded area
     const addYearKey =
@@ -617,56 +635,107 @@ function setupTableEvents() {
     }
 
     // Delete year/sem (front-end only for now)
-    const delKey = target.getAttribute("data-delete-year");
-    const delIndex = target.getAttribute("data-index");
-    if (delKey && delIndex !== null) {
-      const arr = yearSemMap[delKey] || [];
-      arr.splice(Number(delIndex), 1);
-      yearSemMap[delKey] = arr;
-      renderYearSemTable(delKey);
-      renderDepartmentsTable();
-      showToast("Entry removed (front-end only).");
-      return;
-    }
+    if (target.dataset.deleteYear) {
+  const deptKey = target.dataset.deleteYear;
+  const index = Number(target.dataset.index);
+  const item = yearSemMap[deptKey][index];
+
+  pendingDelete = { deptKey, item };
+
+  document.getElementById("deleteYearName").textContent = item.name;
+  openModal("deleteYearModal");
+}
+
+document.getElementById("confirmDeleteYear").addEventListener("click", async () => {
+  if (!pendingDelete) return;
+
+  const { deptKey, item } = pendingDelete;
+
+  await authFetch(`${MANAGER_API}/year-sem`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id: item.id,
+      type: normalizeYearSemType(item.type)
+    })
+  });
+
+  closeModal("deleteYearModal");
+  pendingDelete = null;
+
+  await loadYearSemsFromBackend(deptKey);
+  renderYearSemTable(deptKey);
+  updateYearSemCountCell(deptKey);
+
+  showToast("Deleted successfully");
+});
+
+
 
     // Edit year/sem — future: open modal with pre-fill
-    const editKey = target.getAttribute("data-edit-year");
-    const editIndex = target.getAttribute("data-index");
-    if (editKey && editIndex !== null) {
-      showToast("Edit Year/Sem not implemented yet (UI ready).", "error");
-      return;
-    }
+    if (target.textContent.trim() === "Edit" && target.dataset.dept) {
+  const deptKey = target.dataset.dept;
+  const index = Number(target.dataset.index);
+  const item = yearSemMap[deptKey][index];
 
-    // Edit department — future: open modal with values
-    const editDeptKey = target.getAttribute("data-edit-dept");
-    if (editDeptKey) {
-      showToast("Edit Department not implemented yet (UI ready).", "error");
-      return;
-    }
+  document.getElementById("editYearDept").value = deptKey;
+  document.getElementById("editYearId").value = item.id;
+  document.getElementById("editYearType").value = normalizeYearSemType(item.type);
+  document.getElementById("editYearName").value = item.name || "";
+  document.getElementById("editStartMonth").value = item.start_month || "";
+  document.getElementById("editEndMonth").value = item.end_month || "";
+
+  openModal("editYearModal");
+}
+
+
+document.getElementById("editYearForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const deptKey = editYearDept.value;
+  const id = editYearId.value;
+
+  await authFetch(`${MANAGER_API}/year-sem`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      id,
+      type: editYearType.value,
+      name: editYearName.value,
+      start_month: editStartMonth.value,
+      end_month: editEndMonth.value
+    })
+  });
+
+  closeModal("editYearModal");
+  await loadYearSemsFromBackend(deptKey);
+  renderYearSemTable(deptKey);
+  updateYearSemCountCell(deptKey);
+
+  showToast("Updated successfully");
+});
+
+
+
+
+    
   });
 }
 
-function toggleExpand(key) {
-  const toggleBtns = document.querySelectorAll(
-    `.expand-toggle[data-expand="${key}"]`
+
+
+function updateYearSemCountCell(deptKey) {
+  const cell = document.querySelector(
+    `.ys-count[data-dept="${deptKey}"]`
   );
-  const expandRow = document.querySelector(
-    `.expand-row[data-expand-row-for="${key}"]`
-  );
+  if (!cell) return;
 
-  if (!expandRow) return;
-
-  const isOpen = expandRow.style.display === "table-row";
-  expandRow.style.display = isOpen ? "none" : "table-row";
-
-  toggleBtns.forEach((btn) => {
-    if (isOpen) {
-      btn.classList.remove("open");
-    } else {
-      btn.classList.add("open");
-    }
-  });
+  const count = (yearSemMap[deptKey] || []).length;
+  cell.textContent = count > 0 ? `${count} item(s)` : "—";
 }
+
+
+
 
 // ==========================
 // SEARCH + FILTER EVENTS
@@ -738,14 +807,53 @@ function setupDeptDeleteButtons() {
   });
 }
 
+function toggleExpand(deptKey) {
+  const row = document.querySelector(
+    `.expand-row[data-expand-row-for="${deptKey}"]`
+  );
+  const btn = document.querySelector(
+    `.expand-toggle[data-expand="${deptKey}"]`
+  );
+
+  if (!row || !btn) return;
+
+  const isOpen = row.classList.contains("active");
+
+  // close all
+  document.querySelectorAll(".expand-row").forEach(r => {
+    r.classList.remove("active");
+  });
+
+  document.querySelectorAll(".expand-toggle").forEach(b => {
+    b.classList.remove("active");
+  });
+
+  // open only clicked one
+  if (!isOpen) {
+    row.classList.add("active");
+    btn.classList.add("active");
+  }
+}
+
+
 // ==========================
 // INIT
 // ==========================
-async function initDepartments() {
-  if (window.AppLayout && typeof AppLayout.initLayout === "function") {
-    AppLayout.initLayout();
-  }
+async function loadYearSemsFromBackend(deptKey) {
+  const res = await authFetch(`${MANAGER_API}/years-sems/${deptKey}`);
+  const data = await res.json();
 
+  yearSemMap[deptKey] = (data.years || []).map(y => ({
+    id: y._id,
+    name: y.name,
+    type: y.type,
+    start_month: y.start_month,
+    end_month: y.end_month,
+    created_at: y.created_at,
+  }));
+}
+
+document.addEventListener("DOMContentLoaded", async () => {
   setupModalClose();
   setupCreateDept();
   setupCreateYear();
@@ -753,8 +861,5 @@ async function initDepartments() {
   setupSearchAndFilter();
   setupDeptDeleteButtons();
 
-  await loadProfile();
   await loadDepartments();
-}
-
-document.addEventListener("DOMContentLoaded", initDepartments);
+});

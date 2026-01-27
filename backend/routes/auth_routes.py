@@ -12,6 +12,9 @@ from flask_jwt_extended import (
     get_jti,
 )
 from extensions import mongo, bcrypt
+from flask_jwt_extended import decode_token
+from datetime import datetime
+
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -101,6 +104,22 @@ def login():
         additional_claims={"role": role}
     )
     refresh_token = create_refresh_token(identity=user_id)
+
+    # ----------------------------------------------------------
+    # 🔥 STORE ACCESS SESSION (REQUIRED by auth_middleware)
+    # ----------------------------------------------------------
+    decoded_access = decode_token(access_token)
+    access_jti = decoded_access["jti"]
+
+    mongo.db.sessions.insert_one({
+     "jti": access_jti,
+     "user_id": user_id,
+     "role": role,
+     "revoked": False,
+     "created_at": datetime.utcnow()})
+
+
+    
 
     # ----------------------------------------------------------
     # 🔥 Store refresh token (with jti) in DB

@@ -168,3 +168,55 @@ if (miniThemeBtn) {
     initLayout,
   };
 })();
+
+
+// profile.js (GLOBAL)
+async function loadProfile() {
+  try {
+    const res = await authFetch(`${API}/auth/me`);
+    if (!res.ok) throw new Error();
+
+    const user = await res.json();
+
+    const profileNameEl = document.getElementById("profileName");
+    const avatarEl = document.querySelector(".profile-avatar");
+
+
+    if (profileNameEl) {
+      profileNameEl.innerText = user.full_name;
+    }
+
+    if (avatarEl) {
+      avatarEl.textContent = user.full_name?.[0]?.toUpperCase() || "M";
+    }
+  } catch (err) {
+    clearAuth();
+    window.location.href = "/index.html";
+  }
+}
+
+function applyPageHeader() {
+  const title = document.body.dataset.pageTitle;
+  const description = document.body.dataset.pageDescription;
+
+  if (title && document.getElementById("pageTitle")) {
+    document.getElementById("pageTitle").innerText = title;
+  }
+
+  if (description && document.getElementById("pageDescription")) {
+    document.getElementById("pageDescription").innerText = description;
+  }
+}
+
+async function loadManagerLayout() {
+  const res = await fetch("../assets/layout/manager-layout.html");
+  const html = await res.text();
+
+  document.body.insertAdjacentHTML("afterbegin", html);
+
+  applyPageHeader();      // 👈 THIS LINE
+
+  if (window.AppLayout) {
+    AppLayout.initLayout();
+  }
+}

@@ -5,6 +5,11 @@ from middleware.auth_middleware import role_required
 from datetime import datetime
 from bson import ObjectId
 import random, string, io, json
+from bson.errors import InvalidId
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+from docx import Document
+from openpyxl import Workbook
 
 manager_bp = Blueprint('manager_bp', __name__)
 
@@ -15,6 +20,18 @@ def generate_department_key(name):
     prefix = ''.join([word[0].upper() for word in name.split()[:2]])
     random_digits = ''.join(random.choices(string.digits, k=6))
     return f"DEPT-{prefix}-{random_digits}"
+
+def generate_backup():
+    collections = ['users', 'departments', 'years_sems', 'logs']
+    backup = {}
+
+    for col in collections:
+        backup[col] = list(
+            mongo.db[col].find({}, {'_id': 0})
+        )
+
+    return backup
+
 
 
 # ------------------------------
@@ -222,22 +239,192 @@ def analytics():
 
 
 # ------------------------------
-# 9️⃣ DATA BACKUP / EXPORT
+# 9️⃣ DATA BACKUP 
 # ------------------------------
 @manager_bp.route('/backup', methods=['GET'])
 @jwt_required()
 @role_required('Manager')
 def backup_data():
+    fmt = request.args.get('format', 'json').lower()
+    backup = generate_backup()
+
+    mongo.db.logs.insert_one({
+        "action": f"Backup downloaded ({fmt})",
+        "by": "Manager",
+        "timestamp": datetime.utcnow()
+    })
+
+    if fmt == 'json':
+        buffer = io.BytesIO(
+            json.dumps(backup, indent=4, default=str).encode("utf-8")
+        )
+        return send_file(buffer, as_attachment=True,
+                         download_name="backup.json",
+                         mimetype="application/json")
+
+    elif fmt == 'pdf':
+        buffer = io.BytesIO()
+        c = canvas.Canvas(buffer, pagesize=A4)
+        text = c.beginText(40, 800)
+
+        text.textLine("EduNexus System Backup Report")
+        text.textLine("-" * 50)
+
+        for section, records in backup.items():
+            text.textLine(f"\n{section.upper()} ({len(records)} records)")
+
+        c.drawText(text)
+        c.showPage()
+        c.save()
+        buffer.seek(0)
+
+        return send_file(buffer, as_attachment=True,
+                         download_name="backup.pdf",
+                         mimetype="application/pdf")
+
+    elif fmt == 'docx':
+        doc = Document()
+        doc.add_heading("EduNexus System Backup", level=1)
+
+        for section, records in backup.items():
+            doc.add_heading(section.upper(), level=2)
+            doc.add_paragraph(f"Total records: {len(records)}")
+
+        buffer = io.BytesIO()
+        doc.save(buffer)
+        buffer.seek(0)
+
+        return send_file(buffer, as_attachment=True,
+                         download_name="backup.docx",
+                         mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+
+    elif fmt == 'xlsx':
+        wb = Workbook()
+        wb.remove(wb.active)
+
+        for section, records in backup.items():
+            ws = wb.create_sheet(section[:30])
+            if records:
+                ws.append(list(records[0].keys()))
+                for row in records:
+                    ws.append(list(row.values()))
+
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        buffer.seek(0)
+
+        return send_file(buffer, as_attachment=True,
+                         download_name="backup.xlsx",
+                         mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+    return jsonify({"error": "Unsupported format"}), 400
+
+
+
+
+
+# ------------------------------
+#  restore-backup 
+# ------------------------------
+@manager_bp.route('/restore-backup', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def restore_backup():
+    if 'file' not in request.files:
+        return jsonify({"error": "Backup file required"}), 400
+
+    file = request.files['file']
+
+    try:
+        backup = json.load(file)
+    except Exception:
+        return jsonify({"error": "Invalid backup file"}), 400
+
     collections = ['users', 'departments', 'years_sems', 'logs']
-    backup = {}
 
     for col in collections:
-        data = list(mongo.db[col].find({}, {'_id': 0}))
-        backup[col] = data
+        mongo.db[col].delete_many({})
+        if col in backup:
+            mongo.db[col].insert_many(backup[col])
 
-    backup_json = json.dumps(backup, indent=4, default=str)
-    buffer = io.BytesIO(backup_json.encode('utf-8'))
-    return send_file(buffer, as_attachment=True, download_name='backup.json', mimetype='application/json')
+    mongo.db.logs.insert_one({
+        "action": "System restored from backup",
+        "by": "Manager",
+        "timestamp": datetime.utcnow()
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": "System restored successfully"
+    }), 200
+
+
+
+
+
+
+
+# ------------------------------
+#  SET BACKUP SCHEDULE 
+# ------------------------------
+@manager_bp.route('/backup/schedule', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def set_backup_schedule():
+    data = request.get_json()
+
+    frequency = data.get("frequency")   # daily / weekly
+    time = data.get("time")             # HH:MM
+
+    if frequency not in ["daily", "weekly"]:
+        return jsonify({"error": "Invalid frequency"}), 400
+
+    mongo.db.backup_settings.update_one(
+        {"_id": "system"},
+        {"$set": {
+            "enabled": True,
+            "frequency": frequency,
+            "time": time,
+            "updated_at": datetime.utcnow()
+        }},
+        upsert=True
+    )
+
+    mongo.db.logs.insert_one({
+        "action": f"Backup schedule set ({frequency} at {time})",
+        "by": "Manager",
+        "timestamp": datetime.utcnow()
+    })
+
+    return jsonify({"status": "ok"}), 200
+
+
+
+
+
+# ------------------------------
+#  SET BACKUP SCHEDULE 
+# ------------------------------
+@manager_bp.route('/backup/schedule', methods=['GET'])
+@jwt_required()
+@role_required('Manager')
+def get_backup_schedule():
+    settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
+    return jsonify({"settings": settings}), 200
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 @manager_bp.route('/profile', methods=['GET'])
 @jwt_required()
@@ -275,6 +462,11 @@ def student_distribution():
     return jsonify({"status": "ok", "distribution": output}), 200
 
 
+
+
+
+
+
 # ----------------------------------------------
 #  🔥 DELETE DEPARTMENT (NEW)
 # ----------------------------------------------
@@ -307,3 +499,156 @@ def delete_department():
     })
 
     return jsonify({'status': 'ok', 'msg': 'Department deleted successfully'}), 200
+
+
+
+
+
+
+@manager_bp.route("/years-sems/<department_key>", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def get_years_sems(department_key):
+    if not department_key:
+        return jsonify({"error": "Department key is required"}), 400
+
+    dept = mongo.db.departments.find_one(
+        {"department_key": department_key},
+        {"_id": 0, "name": 1, "department_key": 1}
+    )
+
+    if not dept:
+        return jsonify({"error": "Department not found"}), 404
+
+    years_cursor = mongo.db.years_sems.find(
+        {"department_key": department_key}
+    )
+
+    years = []
+    for y in years_cursor:
+        y["_id"] = str(y["_id"])   # ✅ convert ObjectId
+        years.append(y)
+
+    return jsonify({
+        "department_key": department_key,
+        "department_name": dept.get("name"),
+        "years": years
+    }), 200
+
+
+
+@manager_bp.route("/year-sem", methods=["PUT"])
+@jwt_required()
+@role_required("Manager")
+def update_year_sem():
+    data = request.get_json() or {}
+
+    doc_id = data.get("id")
+    doc_type = data.get("type")
+
+    if not doc_id or doc_type not in ["year", "sem"]:
+        return jsonify({"error": "Valid 'id' and 'type' are required"}), 400
+
+    try:
+        object_id = ObjectId(doc_id)
+    except InvalidId:
+        return jsonify({"error": "Invalid Year/Sem ID format"}), 400
+
+    existing = mongo.db.years_sems.find_one({"_id": object_id})
+    if not existing:
+        return jsonify({
+            "error": "Year/Sem not found",
+            "debug": {"id": doc_id}
+        }), 404
+
+    update_fields = {}
+    if "name" in data:
+        update_fields["name"] = data["name"]
+
+    if doc_type == "year":
+        if "start_month" in data:
+            update_fields["start_month"] = data["start_month"]
+        if "end_month" in data:
+            update_fields["end_month"] = data["end_month"]
+
+    if not update_fields:
+        return jsonify({"error": "No valid fields to update"}), 400
+
+    mongo.db.years_sems.update_one(
+        {"_id": object_id},
+        {"$set": update_fields}
+    )
+
+    return jsonify({
+        "message": "Updated successfully",
+        "updated_fields": update_fields
+    }), 200
+
+
+@manager_bp.route("/year-sem", methods=["DELETE"])
+@jwt_required()
+@role_required("Manager")
+def delete_year_sem():
+    data = request.get_json()
+    doc_id = data.get("id")
+    doc_type = data.get("type")  # "year" or "sem"
+
+    if not doc_id or doc_type not in ["year", "sem"]:
+        return jsonify({"error": "Valid id and type required"}), 400
+
+    try:
+        result = mongo.db.years_sems.delete_one({
+            "_id": ObjectId(doc_id)
+        })
+
+        if result.deleted_count == 0:
+            return jsonify({"error": "Document not found"}), 404
+
+        return jsonify({"message": "Deleted successfully"}), 200
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# ------------------------------
+# 🔁 UPDATE DEPARTMENT
+# ------------------------------
+@manager_bp.route('/update-department', methods=['PUT'])
+@jwt_required()
+@role_required('Manager')
+def update_department():
+    data = request.get_json()
+
+    department_key = data.get('department_key')
+    name = data.get('name')
+    description = data.get('description', '')
+
+    if not department_key or not name:
+        return jsonify({'msg': 'department_key and name are required'}), 422
+
+    department = mongo.db.departments.find_one(
+        {'department_key': department_key}
+    )
+
+    if not department:
+        return jsonify({'msg': 'Department not found'}), 404
+
+    mongo.db.departments.update_one(
+        {'department_key': department_key},
+        {'$set': {
+            'name': name.strip(),
+            'description': description.strip()
+        }}
+    )
+
+    mongo.db.logs.insert_one({
+        'action': 'Department Updated',
+        'department_key': department_key,
+        'by': 'Manager',
+        'timestamp': datetime.utcnow()
+    })
+
+    return jsonify({
+        'status': 'ok',
+        'msg': 'Department updated successfully'
+    }), 200

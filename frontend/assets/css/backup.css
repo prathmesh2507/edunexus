@@ -1,0 +1,272 @@
+.action-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.schedule-row {
+  display: flex;
+  gap: 50px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.restore-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.danger-card {
+  border: 1px solid rgba(255, 80, 80, 0.5);
+  background: radial-gradient(
+    circle at top left,
+    rgba(255, 80, 80, 0.08),
+    transparent
+  );
+}
+
+.danger-text {
+  color: #ff9a9a;
+  font-size: 0.85rem;
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-overlay.active {
+  display: flex;
+}
+
+.modal {
+  background: #111;
+  border-radius: 18px;
+  padding: 22px;
+  max-width: 420px;
+  width: 90%;
+}
+
+.modal input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 10px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (max-width: 768px) {
+  .action-row,
+  .schedule-row,
+  .restore-row {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* ===========================
+   GRID LAYOUT
+=========================== */
+.backup-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 22px;
+}
+
+@media (min-width: 1024px) {
+  .backup-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ===========================
+   SOFT ACTION BUTTONS
+=========================== */
+.btn-soft {
+  background: rgba(255,255,255,0.06);
+  color: var(--text);
+  border: 1px solid rgba(216,184,119,0.4);
+  padding: 8px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.btn-soft:hover {
+  background: rgba(216,184,119,0.12);
+  box-shadow: 0 0 18px rgba(216,184,119,0.25);
+}
+
+/* ===========================
+   ACTION ROW FIX
+=========================== */
+.action-row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ===========================
+   RESTORE CARD VISUAL POWER
+=========================== */
+.danger-card {
+  border: 1px solid rgba(255, 80, 80, 0.55);
+  background: radial-gradient(
+    circle at top left,
+    rgba(255, 80, 80, 0.1),
+    transparent
+  );
+}
+
+/* ===========================
+   MOBILE CENTERING
+=========================== */
+@media (max-width: 768px) {
+  .action-row,
+  .restore-row {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* ===== FIX GRID COLLAPSE ===== */
+.backup-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+/* Force cards to respect grid width */
+.backup-grid > .card {
+  width: 100% !important;
+}
+
+/* Desktop / Tablet */
+@media (min-width: 1024px) {
+  .backup-grid {
+    grid-template-columns: 1fr 1fr;
+    align-items: stretch;
+  }
+}
+
+/* ===== GLOBAL FORM CONTROLS FIX ===== */
+select,
+input[type="time"],
+input[type="file"] {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  border: 1px solid rgba(216, 184, 119, 0.45);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-family: inherit;
+}
+
+/* Remove ugly file input button */
+input[type="file"]::file-selector-button {
+  background: linear-gradient(135deg, #e6c37a, #d2ab5e);
+  border: none;
+  color: #000;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  margin-right: 10px;
+}
+
+input[type="file"]::file-selector-button:hover {
+  filter: brightness(1.1);
+}
+
+.btn-danger {
+  background: linear-gradient(135deg, #ff5f5f, #ff2f2f);
+  color: #fff;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 600;
+  box-shadow: 0 0 18px rgba(255, 80, 80, 0.4);
+}
+
+.btn-danger:hover {
+  filter: brightness(1.1);
+}
+
+.schedule-row {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+  .action-row,
+  .restore-row,
+  .schedule-row {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* ===== MATCH SETTINGS PAGE FORM STYLE ===== */
+select,
+input[type="time"],
+input[type="file"] {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 9px 14px;
+  color: var(--text);
+  font-size: 0.85rem;
+}
+
+/* Custom file button */
+input[type="file"]::file-selector-button {
+  background: linear-gradient(120deg, var(--gold), var(--gold-soft));
+  border: none;
+  color: #1a1308;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-right: 10px;
+}
+
+input[type="file"]::file-selector-button:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 22px rgba(216,184,119,0.5);
+}
+
+.settings-card {
+  margin-bottom: 22px;
+  background: radial-gradient(
+    circle at top right,
+    rgba(216,184,119,0.12),
+    var(--card-bg)
+  );
+}
+
+@media (max-width: 640px) {
+  .action-row,
+  .restore-row,
+  .schedule-row {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+}

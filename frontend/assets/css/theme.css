@@ -933,3 +933,51 @@ table {
   margin: 0 auto;
 }
 
+.toast-close {
+  background: transparent;
+  border: none;
+  color: #ccc;
+  font-size: 1.1rem;
+  cursor: pointer;
+  margin-left: 10px;
+  line-height: 1;
+  opacity: 0.7;
+  transition: all 0.2s ease;
+}
+
+.toast-close:hover {
+  color: #fff;
+  opacity: 1;
+  transform: scale(1.1);
+}
+
+/* Expand toggle button */
+.expand-toggle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gold);
+  background: transparent;
+  color: var(--gold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.expand-toggle i {
+  font-size: 1.1rem;
+  transition: transform 0.25s ease;
+}
+
+/* Hover */
+.expand-toggle:hover {
+  background: rgba(212, 175, 55, 0.15);
+}
+
+/* Expanded state */
+.expand-toggle.active i {
+  transform: rotate(90deg);
+}
+

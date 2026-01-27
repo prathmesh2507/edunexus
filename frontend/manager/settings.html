@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>System Branding | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- GLOBAL THEME -->
+  <link rel="stylesheet" href="../assets/css/theme.css" />
+  <!-- MANAGER BASE -->
+  <link rel="stylesheet" href="../assets/css/manager.css" />
+  <!-- SETTINGS PAGE ONLY -->
+  <link rel="stylesheet" href="../assets/css/settings.css" />
+
+  <!-- FONTS -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- ICONS -->
+  <script src="https://unpkg.com/phosphor-icons"></script>
+</head>
+
+<body
+  data-page-title="System Settings"
+  data-page-description="Manage branding, themes and system configuration"
+>
+
+
+  <!-- =========================
+       MAIN CONTENT
+  ========================== -->
+  <main class="main-content">
+
+    <!-- HERO -->
+    <section class="card settings-hero fade-in">
+      <div>
+        <div class="settings-pill">Structure • Branding</div>
+        <h2>System Branding</h2>
+        <p>Control how your institution appears across the entire platform.</p>
+      </div>
+    </section>
+
+    <!-- BRANDING CARD -->
+    <!-- GRID: NAME + LOGO -->
+<div class="settings-grid">
+
+  <!-- SYSTEM NAME -->
+  <section class="card settings-card fade-in">
+    <div class="settings-group">
+      <h3>System Name</h3>
+      <p class="text-muted">
+        This name is displayed across dashboards, login pages and public views.
+      </p>
+
+      <div class="settings-row">
+        <input type="text" id="systemNameInput" />
+        <button class="btn-gold" id="saveSystemNameBtn">Save</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SYSTEM LOGO -->
+  <section class="card settings-card fade-in">
+    <div class="settings-group">
+      <h3>System Logo</h3>
+      <p class="text-muted">Recommended: square logo (PNG or JPG).</p>
+
+      <div class="settings-upload">
+        <img id="systemLogoPreview" />
+        <div class="upload-box">
+          <label class="upload-btn">
+            Upload Logo
+            <input type="file" id="systemLogoInput" hidden />
+          </label>
+          <span class="file-name" id="logoFileName">No file selected</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- BACKGROUND IMAGE (FULL WIDTH) -->
+<section class="card settings-card bg-card fade-in">
+  <div class="settings-group">
+    <h3>Background Image</h3>
+    <p class="text-muted">
+      Used on login and public-facing pages.
+    </p>
+
+    <div class="settings-upload wide">
+      <img id="systemBgPreview" />
+      <div class="upload-box">
+        <label class="upload-btn">
+          Upload Background
+          <input type="file" id="systemBgInput" hidden />
+        </label>
+        <span class="file-name" id="bgFileName">No file selected</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+  </main>
+
+  <!-- TOASTS -->
+  <div id="toastContainer"></div>
+
+
+  <script>
+  window.API_BASE = "http://localhost:5000";
+</script>
+  <!-- GLOBAL JS -->
+  <script src="../assets/js/auth.js"></script>
+  <script src="../assets/js/global.js"></script>
+  <script>
+  loadManagerLayout();   <!-- 👈 THIS WAS MISSING -->
+</script>
+  <!-- PAGE JS -->
+  <script src="../assets/js/settings.js"></script>
+
+</body>
+</html>

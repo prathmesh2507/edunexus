@@ -18,96 +18,12 @@
   <script src="https://unpkg.com/phosphor-icons"></script>
 </head>
 
-<body>
+<body
+  data-page-title="MANAGE ADMINS"
+  data-page-description="Create, assign and manage administrators"
+>
 
-<!-- ================= HEADER ================= -->
-<div class="header-strip">
-    <!-- LEFT -->
-    <div class="header-title">
-      <span>Manage Departments</span>
-      <h1 class="gold-text" id="mgrName">PRATHMESH (Manager)</h1>
-      <p>Assign admins to departments and manage admin accounts efficiently.</p>
-    </div>
 
-    <!-- RIGHT -->
-    <div class="header-right">
-      
-
-      <!-- Profile -->
-      <div class="profile-chip">
-        <div class="profile-avatar">P</div>
-        <div class="profile-info">
-          <span id="profileName">Prathmesh</span>
-          <span>Manager</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-<!-- ================= SIDEBAR ================= -->
-<button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
-  <span></span>
-</button>
-
-<aside class="sidebar" id="sidebar">
-    <nav>
-      <ul class="sidebar-nav">
-        <li>
-          <a href="index.html" class="sidebar-link">
-            <i class="ph ph-gauge icon"></i>
-            <span class="label">Dashboard</span>
-          </a>
-        </li>
-        <li>
-          <a href="departments.html" class="sidebar-link">
-            <i class="ph ph-buildings icon"></i>
-            <span class="label">Departments</span>
-          </a>
-        </li>
-        <li>
-          <a href="admins.html" class="sidebar-link active">
-            <i class="ph ph-user-gear icon"></i>
-            <span class="label">Admins</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" class="sidebar-link">
-            <i class="ph ph-chart-line-up icon"></i>
-            <span class="label">Analytics</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" class="sidebar-link">
-            <i class="ph ph-gear icon"></i>
-            <span class="label">Settings</span>
-          </a>
-        </li>
-        <li>
-          <a href="#" id="logoutBtn" class="sidebar-link">
-            <i class="ph ph-sign-out icon"></i>
-            <span class="label">Logout</span>
-          </a>
-        </li>
-      </ul>
-    </nav>
-    <div class="sidebar-footer">
-    <div class="sidebar-theme-switch">
-    <span class="icon moon">🌙</span>
-
-    <div id="themeSwitch" class="switch-track">
-        <div class="switch-thumb"></div>
-    </div>
-
-    <span class="icon sun">☀️</span>
-</div>
-    
-
-<!-- MINI ICON (only for collapsed sidebar) -->
-<div id="miniThemeBtn" class="sidebar-mini-theme-btn">
-    🌙
-</div>
-  </aside>
-  </div>
 
 <!-- ================= MAIN ================= -->
 <main class="main-content">
@@ -173,7 +89,7 @@
 
     <div class="table-wrapper">
       <div class="table-inner-scroll">
-        <table id="adminTable" class="table admin-table">
+        <table id="adminTable" class="table dept-table">
           <thead>
             <tr>
               <th></th>
@@ -284,12 +200,53 @@
   </div>
 </div>
 
+<!-- ================= CREATE ADMIN MODAL ================= -->
+<div class="modal-backdrop" id="createAdminModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Create Admin</h3>
+      <button class="modal-close" data-close-modal="createAdminModal">
+        <i class="ph ph-x"></i>
+      </button>
+    </div>
+
+    <form id="createAdminForm" class="modal-form">
+      <div class="form-group">
+        <label>Name</label>
+        <input id="newAdminName" required />
+      </div>
+
+      <div class="form-group">
+        <label>Username</label>
+        <input id="newAdminUsername" required />
+      </div>
+
+      <div class="form-group">
+        <label>Email</label>
+        <input id="newAdminEmail" type="email" required />
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-soft" data-close-modal="createAdminModal">Cancel</button>
+        <button class="btn-gold">Create Admin</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+
 <!-- TOAST -->
 <div id="toastContainer"></div>
-
+<script>
+  window.API_BASE = "http://localhost:5000";
+</script>
 <!-- JS -->
 <script src="../assets/js/auth.js"></script>
 <script src="../assets/js/global.js"></script>
+<script>
+  loadManagerLayout();   <!-- 👈 THIS WAS MISSING -->
+</script>
+
 <script src="../assets/js/admins.js"></script>
 
 </body>
