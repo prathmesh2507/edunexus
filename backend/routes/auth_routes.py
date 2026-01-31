@@ -89,6 +89,11 @@ def login():
     if not user:
         return jsonify({"error": "Invalid credentials"}), 401
 
+    if not user.get("is_active", True):
+        return jsonify({
+             "error": "Account disabled. Contact administrator."
+        }), 403
+
     stored_hash = user.get("password")
     if not bcrypt.check_password_hash(stored_hash, password):
         return jsonify({"error": "Invalid credentials"}), 401
@@ -99,11 +104,12 @@ def login():
     # ----------------------------------------------------------
     # 🔥 Generate access + refresh tokens
     # ----------------------------------------------------------
+    public_id = user.get("user_id") or str(user["_id"])
     access_token = create_access_token(
-        identity=user_id,
+        identity=public_id,
         additional_claims={"role": role}
     )
-    refresh_token = create_refresh_token(identity=user_id)
+    refresh_token = create_refresh_token(identity=public_id)
 
     # ----------------------------------------------------------
     # 🔥 STORE ACCESS SESSION (REQUIRED by auth_middleware)
@@ -207,13 +213,20 @@ def refresh():
 @auth_bp.route("/me", methods=["GET"])
 @jwt_required()
 def me():
-    user_id = get_jwt_identity()
-    user = mongo.db.users.find_one({"_id": ObjectId(user_id)})
+    identity = get_jwt_identity()
+
+    # identity is user_id (ADMxxxx) OR ObjectId string
+    user = mongo.db.users.find_one(
+        {"user_id": identity}
+    ) or mongo.db.users.find_one(
+        {"_id": ObjectId(identity)} if ObjectId.is_valid(identity) else {}
+    )
 
     if not user:
         return jsonify({"error": "User not found"}), 404
 
     return jsonify(_sanitize_user(user)), 200
+
 
 
 # =====================================================

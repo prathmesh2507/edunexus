@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify, send_file
 from flask_jwt_extended import get_jwt_identity, jwt_required
-from extensions import mongo
+from extensions import mongo, bcrypt
 from middleware.auth_middleware import role_required
 from datetime import datetime
 from bson import ObjectId
@@ -652,3 +652,316 @@ def update_department():
         'status': 'ok',
         'msg': 'Department updated successfully'
     }), 200
+
+# ===============================
+# GET ALL ADMINS (FINAL CLEAN API)
+# ===============================
+@manager_bp.route('/admins', methods=['GET'])
+@jwt_required()
+@role_required('Manager')
+def get_admins():
+    # 1️⃣ Fetch all Admin users
+    admins = list(
+        mongo.db.users.find(
+            {"role": "Admin"},
+            {
+                "_id": 0,               # ❌ internal id not needed
+                "user_id": 1,           # ✅ PRIMARY ID
+                "full_name": 1,
+                "email": 1,
+                "role": 1,
+                "is_active": 1
+            }
+        )
+    )
+
+    # 2️⃣ Fetch department assignments
+    departments = list(
+        mongo.db.departments.find(
+            {"assigned_admin": {"$exists": True}},
+            {
+                "_id": 0,
+                "department_key": 1,
+                "name": 1,
+                "assigned_admin": 1
+            }
+        )
+    )
+
+    # 3️⃣ Build admin → department map
+    dept_map = {
+        d["assigned_admin"]: {
+            "department_key": d["department_key"],
+            "department_name": d["name"]
+        }
+        for d in departments
+    }
+
+    # 4️⃣ Final response
+    result = []
+    for a in admins:
+        admin_id = a.get("user_id")
+        dept = dept_map.get(admin_id)
+
+        result.append({
+            "id": admin_id,                          # ✅ user_id = admin id
+            "name": a.get("full_name"),
+            "email": a.get("email"),
+            "role": a.get("role"),
+            "is_active": a.get("is_active", True),
+            "department_key": dept["department_key"] if dept else None,
+            "department_name": dept["department_name"] if dept else None
+        })
+
+    return jsonify({
+        "status": "ok",
+        "admins": result
+    }), 200
+
+# =================================
+# CREATE ADMIN (MANAGER ONLY)
+# =================================
+@manager_bp.route('/create-admin', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def create_admin():
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
+
+    full_name = (data.get("full_name") or "").strip()
+    email = (data.get("email") or "").strip().lower()
+    password = data.get("password") or ""
+
+    # -----------------------------
+    # Validations
+    # -----------------------------
+    if not full_name:
+        return jsonify({"error": "Full name is required"}), 422
+
+    if not email:
+        return jsonify({"error": "Email is required"}), 422
+
+    if not password or len(password) < 6:
+        return jsonify({"error": "Password must be at least 6 characters"}), 422
+
+    # Email uniqueness
+    if mongo.db.users.find_one({"email": email}):
+        return jsonify({"error": "Email already exists"}), 409
+
+    # -----------------------------
+    # Generate Admin ID (user_id)
+    # -----------------------------
+    import random, string
+    while True:
+        user_id = "ADM" + "".join(random.choices(string.digits, k=6))
+        if not mongo.db.users.find_one({"user_id": user_id}):
+            break
+
+    # -----------------------------
+    # Hash password
+    # -----------------------------
+    hashed = bcrypt.generate_password_hash(password)
+    if isinstance(hashed, bytes):
+        hashed = hashed.decode("utf-8")
+
+    # -----------------------------
+    # Create admin document
+    # -----------------------------
+    admin_doc = {
+        "user_id": user_id,          # ✅ ADMIN ID
+        "full_name": full_name,
+        "email": email,
+        "password": hashed,
+        "role": "Admin",             # 🔒 forced
+        "is_active": True
+    }
+
+    mongo.db.users.insert_one(admin_doc)
+
+    # -----------------------------
+    # Logs
+    # -----------------------------
+    mongo.db.logs.insert_one({
+        "action": "Admin Created",
+        "admin_id": user_id,
+        "by": "Manager"
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": "Admin created successfully",
+        "admin": {
+            "id": user_id,
+            "full_name": full_name,
+            "email": email,
+            "role": "Admin",
+            "is_active": True
+        }
+    }), 201
+
+# ==========================================
+# REMOVE ADMIN ASSIGNMENT (MANAGER ONLY)
+# ==========================================
+@manager_bp.route('/remove-admin-assignment', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def remove_admin_assignment():
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
+
+    admin_id = data.get("admin_id")
+    if not admin_id:
+        return jsonify({"error": "admin_id is required"}), 422
+
+    # Check admin exists
+    admin = mongo.db.users.find_one(
+        {"user_id": admin_id, "role": "Admin"}
+    )
+    if not admin:
+        return jsonify({"error": "Invalid admin_id"}), 404
+
+    # Remove assignment from all departments
+    result = mongo.db.departments.update_many(
+        {"assigned_admin": admin_id},
+        {"$unset": {"assigned_admin": ""}}
+    )
+
+    if result.matched_count == 0:
+        return jsonify({
+            "status": "ok",
+            "message": "Admin was not assigned to any department"
+        }), 200
+
+    # Logs
+    mongo.db.logs.insert_one({
+        "action": "Admin Assignment Removed",
+        "admin_id": admin_id,
+        "by": "Manager"
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": "Admin assignment removed successfully"
+    }), 200
+
+# =================================
+# UPDATE ADMIN DETAILS
+# =================================
+@manager_bp.route('/update-admin', methods=['PUT'])
+@jwt_required()
+@role_required('Manager')
+def update_admin():
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
+
+    admin_id = data.get("admin_id")
+    full_name = data.get("full_name")
+    email = data.get("email")
+
+    if not admin_id:
+        return jsonify({"error": "admin_id is required"}), 422
+
+    admin = mongo.db.users.find_one(
+        {"user_id": admin_id, "role": "Admin"}
+    )
+    if not admin:
+        return jsonify({"error": "Admin not found"}), 404
+
+    update_fields = {}
+
+    if full_name:
+        update_fields["full_name"] = full_name.strip()
+
+    if email:
+        email = email.strip().lower()
+        existing = mongo.db.users.find_one(
+            {"email": email, "user_id": {"$ne": admin_id}}
+        )
+        if existing:
+            return jsonify({"error": "Email already in use"}), 409
+        update_fields["email"] = email
+
+    if not update_fields:
+        return jsonify({"error": "No valid fields to update"}), 400
+
+    mongo.db.users.update_one(
+        {"user_id": admin_id},
+        {"$set": update_fields}
+    )
+
+    mongo.db.logs.insert_one({
+        "action": "Admin Updated",
+        "admin_id": admin_id,
+        "updated_fields": list(update_fields.keys()),
+        "by": "Manager"
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": "Admin updated successfully"
+    }), 200
+
+# =================================
+# ENABLE / DISABLE ADMIN
+# =================================
+@manager_bp.route('/toggle-admin-status', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def toggle_admin_status():
+    data = request.get_json(force=True, silent=True)
+    if not data:
+        return jsonify({"error": "Invalid JSON payload"}), 400
+
+    admin_id = data.get("admin_id")
+    active = data.get("active")
+
+    if admin_id is None or active is None:
+        return jsonify({
+            "error": "admin_id and active status required"
+        }), 422
+
+    admin = mongo.db.users.find_one(
+        {"user_id": admin_id, "role": "Admin"}
+    )
+    if not admin:
+        return jsonify({"error": "Admin not found"}), 404
+
+    mongo.db.users.update_one(
+        {"user_id": admin_id},
+        {"$set": {"is_active": bool(active)}}
+    )
+
+    mongo.db.logs.insert_one({
+        "action": "Admin Status Changed",
+        "admin_id": admin_id,
+        "new_status": bool(active),
+        "by": "Manager"
+    })
+
+    return jsonify({
+        "status": "ok",
+        "message": f"Admin {'enabled' if active else 'disabled'} successfully"
+    }), 200
+
+@manager_bp.route('/change-admin-password', methods=['POST'])
+@jwt_required()
+@role_required('Manager')
+def change_admin_password():
+    data = request.get_json()
+    admin_id = data.get("admin_id")
+    password = data.get("password")
+
+    if not admin_id or not password:
+        return jsonify({"error": "Invalid data"}), 400
+
+    hashed = bcrypt.generate_password_hash(password).decode("utf-8")
+
+    mongo.db.users.update_one(
+        {"user_id": admin_id, "role": "Admin"},
+        {"$set": {"password": hashed}}
+    )
+
+    return jsonify({"status": "ok"}), 200
