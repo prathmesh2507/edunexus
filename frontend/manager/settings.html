@@ -68,9 +68,13 @@
         <img id="systemLogoPreview" />
         <div class="upload-box">
           <label class="upload-btn">
-            Upload Logo
+            Change Logo
             <input type="file" id="systemLogoInput" hidden />
           </label>
+          <div class="preview-actions">
+            <button id="saveLogoBtn" class="btn-gold" disabled>Save Logo</button>
+            <button id="cancelLogoBtn" class="btn-soft" disabled>Cancel</button>
+          </div>
           <span class="file-name" id="logoFileName">No file selected</span>
         </div>
       </div>
@@ -91,9 +95,13 @@
       <img id="systemBgPreview" />
       <div class="upload-box">
         <label class="upload-btn">
-          Upload Background
+          Change Background
           <input type="file" id="systemBgInput" hidden />
         </label>
+        <div class="preview-actions">
+          <button id="saveBgBtn" class="btn-gold" disabled>Save Background</button>
+          <button id="cancelBgBtn" class="btn-soft" disabled>Cancel</button>
+        </div>
         <span class="file-name" id="bgFileName">No file selected</span>
       </div>
     </div>

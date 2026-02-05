@@ -13,6 +13,7 @@
 
   <!-- FONTS -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Manrope:wght@600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
 
   <!-- ICONS -->
   <script src="https://unpkg.com/phosphor-icons"></script>
@@ -177,28 +178,42 @@
         <input id="editAdminEmail" type="email" required />
       </div>
 
-      <div class="form-group">
-        <label>Status</label>
-        <select id="editAdminStatus">
-          <option value="active">Active</option>
-          <option value="inactive">Inactive</option>
-        </select>
-      </div>
-
       <div class="form-actions">
         <button class="btn-soft" data-close-modal="editAdminModal">Cancel</button>
         <button class="btn-gold">Save</button>
       </div>
+    </form>
+  </div>
+</div>
 
-      <!-- DANGER ZONE -->
-      <div class="danger-zone">
-        <button type="button" class="pill-btn delete-btn" id="deleteAdminBtn">
-          🗑 Delete Admin
+<!-- ================= CHANGE PASSWORD MODAL ================= -->
+<div class="modal-backdrop" id="changePasswordModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Change Admin Password</h3>
+      <button class="modal-close" data-close-modal="changePasswordModal">
+        <i class="ph ph-x"></i>
+      </button>
+    </div>
+
+    <form id="changePasswordForm" class="modal-form">
+      <div class="form-group">
+        <label>New Password</label>
+        <input type="password" id="newAdminPassword" required />
+      </div>
+
+      <div class="form-actions">
+        <button class="btn-soft" data-close-modal="changePasswordModal">
+          Cancel
+        </button>
+        <button class="btn-gold">
+          Update Password
         </button>
       </div>
     </form>
   </div>
 </div>
+
 
 <!-- ================= CREATE ADMIN MODAL ================= -->
 <div class="modal-backdrop" id="createAdminModal">
@@ -217,11 +232,6 @@
       </div>
 
       <div class="form-group">
-        <label>Username</label>
-        <input id="newAdminUsername" required />
-      </div>
-
-      <div class="form-group">
         <label>Email</label>
         <input id="newAdminEmail" type="email" required />
       </div>
@@ -233,6 +243,7 @@
     </form>
   </div>
 </div>
+
 
 
 <!-- TOAST -->

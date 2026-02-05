@@ -4,11 +4,45 @@
 
 const SETTINGS_API = `${API}/settings`;
 
+document.addEventListener("DOMContentLoaded", () => {
+  loadLoginBranding();
+});
+
+async function loadLoginBranding() {
+  try {
+    const res = await fetch(SETTINGS_API);
+    if (!res.ok) return;
+
+    const data = await res.json();
+    const settings = data.settings || {};
+
+    // System name
+    const nameEl = document.getElementById("systemNameText");
+    if (nameEl && settings.system_name) {
+      nameEl.textContent = settings.system_name;
+    }
+
+    // Logo
+    const logoEl = document.getElementById("loginLogo");
+    if (logoEl && settings.system_logo) {
+      logoEl.src = settings.system_logo + `?t=${Date.now()}`;
+    }
+
+    // Background
+    const bgEl = document.getElementById("loginBackground");
+    if (bgEl && settings.background_image) {
+      bgEl.style.backgroundImage = `url(${settings.background_image}?t=${Date.now()})`;
+    }
+  } catch (err) {
+    console.warn("Login branding load failed", err);
+  }
+}
+
+
 // ===============================
 // INIT
 // ===============================
 document.addEventListener("DOMContentLoaded", () => {
-  // Load common layout + profile (same as departments page)
   AppLayout.initLayout();
   loadProfile();
 
@@ -54,7 +88,7 @@ async function loadSystemSettings() {
 }
 
 // ===============================
-// SYSTEM NAME UPDATE
+// SYSTEM NAME UPDATE (CONFIRMED)
 // ===============================
 function setupSystemNameSave() {
   const input = document.getElementById("systemNameInput");
@@ -76,6 +110,12 @@ function setupSystemNameSave() {
       return;
     }
 
+    const confirmed = confirm(
+      `Change system name to "${newName}"?\n\nThis will reflect across the entire platform.`
+    );
+
+    if (!confirmed) return;
+
     btn.disabled = true;
 
     try {
@@ -93,6 +133,7 @@ function setupSystemNameSave() {
 
       input.dataset.original = newName;
       showToast("System name updated successfully.");
+      localStorage.setItem("system_branding_updated", Date.now());
     } catch (err) {
       console.error(err);
       showToast("Error updating system name.", "error");
@@ -103,85 +144,150 @@ function setupSystemNameSave() {
 }
 
 // ===============================
-// LOGO UPLOAD
+// LOGO UPLOAD (CONFIRMED)
+// ===============================
+// ===============================
+// LOGO PREVIEW BEFORE SAVE
 // ===============================
 function setupLogoUpload() {
   const fileInput = document.getElementById("systemLogoInput");
   const preview = document.getElementById("systemLogoPreview");
+  const saveBtn = document.getElementById("saveLogoBtn");
+  const cancelBtn = document.getElementById("cancelLogoBtn");
 
-  if (!fileInput || !preview) return;
+  if (!fileInput || !preview || !saveBtn || !cancelBtn) return;
 
-  fileInput.addEventListener("change", async () => {
+  let pendingFile = null;
+  let originalSrc = preview.src;
+
+  fileInput.addEventListener("change", () => {
     const file = fileInput.files[0];
     if (!file) return;
 
+    pendingFile = file;
+    preview.src = URL.createObjectURL(file);
+    URL.revokeObjectURL(preview.src);
+
+    saveBtn.parentElement.classList.add("active");
+    saveBtn.disabled = false;
+    cancelBtn.disabled = false;
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    if (!pendingFile) return;
+
+    const confirmed = confirm(
+      "Save this logo?\n\nThis will be visible to all users."
+    );
+    if (!confirmed) return;
+
     const formData = new FormData();
-    formData.append("logo", file);
+    formData.append("logo", pendingFile);
 
     try {
-      const res = await authFetch(`${SETTINGS_API}/logo`, {
+      await authFetch(`${SETTINGS_API}/logo`, {
         method: "PUT",
         body: formData,
       });
 
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        showToast(data.error || "Failed to update logo.", "error");
-        return;
-      }
-
-      preview.src = data.system_logo + `?t=${Date.now()}`;
       showToast("System logo updated successfully.");
-    } catch (err) {
-      console.error(err);
-      showToast("Error uploading logo.", "error");
-    } finally {
-      fileInput.value = "";
+      localStorage.setItem("system_branding_updated", Date.now());
+      originalSrc = preview.src;
+      reset();
+    } catch {
+      showToast("Failed to update logo.", "error");
     }
   });
+
+  cancelBtn.addEventListener("click", () => {
+    preview.src = originalSrc;
+    reset();
+  });
+
+  function reset() {
+    pendingFile = null;
+    fileInput.value = "";
+    saveBtn.disabled = true;
+    cancelBtn.disabled = true;
+    saveBtn.parentElement.classList.remove("active");
+  }
 }
 
+
 // ===============================
-// BACKGROUND IMAGE UPLOAD
+// BACKGROUND IMAGE UPLOAD (CONFIRMED)
+// ===============================
+// ===============================
+// BACKGROUND PREVIEW BEFORE SAVE
 // ===============================
 function setupBackgroundUpload() {
   const fileInput = document.getElementById("systemBgInput");
   const preview = document.getElementById("systemBgPreview");
+  const saveBtn = document.getElementById("saveBgBtn");
+  const cancelBtn = document.getElementById("cancelBgBtn");
 
-  if (!fileInput || !preview) return;
+  if (!fileInput || !preview || !saveBtn || !cancelBtn) return;
 
-  fileInput.addEventListener("change", async () => {
+  let pendingFile = null;
+  let originalSrc = preview.src;
+
+  fileInput.addEventListener("change", () => {
     const file = fileInput.files[0];
     if (!file) return;
 
+    pendingFile = file;
+    preview.src = URL.createObjectURL(file);
+    URL.revokeObjectURL(preview.src);
+
+    saveBtn.parentElement.classList.add("active");
+    saveBtn.disabled = false;
+    cancelBtn.disabled = false;
+  });
+
+  saveBtn.addEventListener("click", async () => {
+    if (!pendingFile) return;
+
+    const confirmed = confirm(
+      "Save this background image?\n\nThis affects login and dashboard visuals."
+    );
+    if (!confirmed) return;
+
     const formData = new FormData();
-    formData.append("background", file);
+    formData.append("background", pendingFile);
 
     try {
-      const res = await authFetch(`${SETTINGS_API}/background`, {
+      await authFetch(`${SETTINGS_API}/background`, {
         method: "PUT",
         body: formData,
       });
 
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok) {
-        showToast(data.error || "Failed to update background image.", "error");
-        return;
-      }
-
-      preview.src = data.background_image + `?t=${Date.now()}`;
       showToast("Background image updated successfully.");
-    } catch (err) {
-      console.error(err);
-      showToast("Error uploading background image.", "error");
-    } finally {
-      fileInput.value = "";
+      localStorage.setItem("system_branding_updated", Date.now());
+      originalSrc = preview.src;
+      reset();
+    } catch {
+      showToast("Failed to update background.", "error");
     }
   });
+
+  cancelBtn.addEventListener("click", () => {
+    preview.src = originalSrc;
+    reset();
+  });
+
+  function reset() {
+    pendingFile = null;
+    fileInput.value = "";
+    saveBtn.disabled = true;
+    cancelBtn.disabled = true;
+    saveBtn.parentElement.classList.remove("active");
+  }
 }
 
+
+// ===============================
+// FILE NAME PREVIEWS
+// ===============================
 const logoInput = document.getElementById("systemLogoInput");
 const logoName = document.getElementById("logoFileName");
 

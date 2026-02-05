@@ -293,3 +293,21 @@
     height: 360px;
   }
 }
+
+.preview-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* Preview action buttons - hidden by default */
+.preview-actions {
+  display: none;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* When active */
+.preview-actions.active {
+  display: flex;
+}

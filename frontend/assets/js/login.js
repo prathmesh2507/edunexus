@@ -1,6 +1,6 @@
-/* login.js
- * Login page logic only
- */
+/* ===============================
+   login.js – FINAL (LIVE BRANDING)
+   =============================== */
 
 const emailInput = document.getElementById("email");
 const passwordInput = document.getElementById("password");
@@ -13,21 +13,21 @@ const toggleEye = document.getElementById("toggleEye");
 const eyeOpen = document.getElementById("eyeOpen");
 const eyeWink = document.getElementById("eyeWink");
 
-// Eye toggle
-toggleEye.addEventListener("click", () => {
+/* ===============================
+   PASSWORD EYE TOGGLE
+   =============================== */
+toggleEye?.addEventListener("click", () => {
   const isHidden = passwordInput.type === "password";
   passwordInput.type = isHidden ? "text" : "password";
 
-  if (isHidden) {
-    eyeOpen.style.opacity = "0";
-    eyeWink.style.opacity = "1";
-  } else {
-    eyeOpen.style.opacity = "1";
-    eyeWink.style.opacity = "0";
-  }
+  eyeOpen.style.opacity = isHidden ? "0" : "1";
+  eyeWink.style.opacity = isHidden ? "1" : "0";
 });
 
-loginBtn.addEventListener("click", async () => {
+/* ===============================
+   LOGIN HANDLER
+   =============================== */
+loginBtn?.addEventListener("click", async () => {
   const email = emailInput.value.trim();
   const password = passwordInput.value.trim();
   errorMsg.textContent = "";
@@ -46,12 +46,7 @@ loginBtn.addEventListener("click", async () => {
       body: JSON.stringify({ email, password }),
     });
 
-    let data;
-    try {
-      data = await res.json();
-    } catch {
-      throw new Error("Invalid server response. Please try again.");
-    }
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       errorMsg.textContent = data.error || "Login failed.";
@@ -59,20 +54,18 @@ loginBtn.addEventListener("click", async () => {
     }
 
     const { access_token, refresh_token, user } = data;
-
-    // ✅ Use central auth utilities
     saveAuth(access_token, refresh_token, user);
 
     const role = (user.role || "").toLowerCase();
-    let redirect = "/dashboard.html";
-
-    if (role === "admin") redirect = "/admin/dashboard.html";
-    else if (role === "teacher") redirect = "/teacher/dashboard.html";
-    else if (role === "manager") redirect = "/manager/index.html";
-    else if (role === "student") redirect = "/student/dashboard.html";
+    const redirectMap = {
+      admin: "/admin/dashboard.html",
+      teacher: "/teacher/dashboard.html",
+      manager: "/manager/index.html",
+      student: "/student/dashboard.html",
+    };
 
     setTimeout(() => {
-      window.location.href = redirect;
+      window.location.href = redirectMap[role] || "/dashboard.html";
     }, 800);
 
   } catch (err) {
@@ -85,6 +78,68 @@ loginBtn.addEventListener("click", async () => {
   }
 });
 
+/* ===============================
+   APPLY BRANDING TO UI
+   =============================== */
+function applyBranding(settings) {
+  if (!settings) return;
+
+  // System Name
+  if (settings.system_name) {
+    document.title = `${settings.system_name} Login`;
+    const brandText = document.querySelector(".brand-text");
+    if (brandText) brandText.textContent = settings.system_name;
+  }
+
+  // Logo
+  if (settings.system_logo) {
+    const logo = document.querySelector(".brand-logo");
+    if (logo) {
+      logo.src = `${settings.system_logo}?t=${Date.now()}`;
+    }
+  }
+
+  // Background
+  if (settings.background_image) {
+    const bg = document.querySelector(".bg-img");
+    if (bg) {
+      bg.style.backgroundImage =
+        `url('${settings.background_image}?t=${Date.now()}')`;
+    }
+  }
+}
+
+/* ===============================
+   LOAD SYSTEM BRANDING
+   =============================== */
+async function loadSystemBranding() {
+  try {
+    const res = await fetch(`${API}/settings`);
+    if (!res.ok) return;
+
+    const data = await res.json();
+    applyBranding(data.settings);
+  } catch {
+    console.warn("Branding load failed, using defaults.");
+  }
+}
+
+/* ===============================
+   LIVE UPDATE LISTENER (🔥 MAGIC)
+   =============================== */
+window.addEventListener("storage", (e) => {
+  if (e.key === "system_branding_updated") {
+    loadSystemBranding(); // 🔥 instant update
+  }
+});
+
+/* ===============================
+   INIT
+   =============================== */
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Enter") loginBtn.click();
+  if (e.key === "Enter") loginBtn?.click();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  loadSystemBranding();
 });

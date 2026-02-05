@@ -70,6 +70,13 @@ document.getElementById("editDeptForm").addEventListener("submit", async (e) => 
   }
 });
 
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-close-modal]");
+  if (!btn) return;
+
+  const modalId = btn.dataset.closeModal;
+  document.getElementById(modalId)?.classList.remove("open");
+});
 
 
 
@@ -819,21 +826,29 @@ function toggleExpand(deptKey) {
 
   const isOpen = row.classList.contains("active");
 
-  // close all
-  document.querySelectorAll(".expand-row").forEach(r => {
+  // Close all open rows smoothly
+  document.querySelectorAll(".expand-row.active").forEach((r) => {
     r.classList.remove("active");
+    setTimeout(() => {
+      r.style.display = "none";
+    }, 300);
   });
 
-  document.querySelectorAll(".expand-toggle").forEach(b => {
-    b.classList.remove("active");
-  });
+  document.querySelectorAll(".expand-toggle").forEach((b) =>
+    b.classList.remove("active")
+  );
 
-  // open only clicked one
   if (!isOpen) {
+    row.style.display = "table-row";
+
+    // force reflow
+    row.offsetHeight;
+
     row.classList.add("active");
     btn.classList.add("active");
   }
 }
+
 
 
 // ==========================

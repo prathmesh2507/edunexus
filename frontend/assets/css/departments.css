@@ -1047,3 +1047,36 @@
   padding-left: 18px;  /* visual breathing */
 }
 
+/* =========================
+   SMOOTH EXPAND (DEPARTMENTS)
+   ========================= */
+
+.expand-row {
+  display: none;
+}
+
+.expand-row td {
+  padding: 0 !important;
+  border: none !important;
+}
+
+.expand-wrapper {
+  overflow: hidden;
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    max-height 0.38s ease,
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.expand-row.active {
+  display: table-row;
+}
+
+.expand-row.active .expand-wrapper {
+  max-height: 520px;
+  opacity: 1;
+  transform: translateY(0);
+}

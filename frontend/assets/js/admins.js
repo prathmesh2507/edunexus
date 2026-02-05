@@ -1,12 +1,7 @@
-/* ==========================================================================
-   ADMINS PAGE – FINAL JS (WITH LAYOUT INIT FIX)
-   ==========================================================================
-   ✔ Sidebar toggle works
-   ✔ Theme switch works
-   ✔ Mobile sidebar works
-   ✔ Desktop collapse works
-   ✔ Table / modals untouched
-   ========================================================================== */
+/* ============================================================
+   MANAGE ADMINS – FINAL PRODUCTION JS
+   EduNexus
+============================================================ */
 
 let admins = [];
 let departments = [];
@@ -17,46 +12,40 @@ let sortFilter = "az";
 
 let activeAdminId = null;
 
-/* ==========================
-   DEMO DATA (REMOVE LATER)
-========================== */
-function seedDemoData() {
-  admins = [
-    {
-      id: "1",
-      admin_key: "ADM-001",
-      name: "Rahul Sharma",
-      username: "rahul.admin",
-      email: "rahul@example.com",
-      role: "Admin",
-      status: "active",
-      department_key: "DEPT-CS",
-      department_name: "Computer Science",
-      created_at: "2024-01-10",
-    },
-    {
-      id: "2",
-      admin_key: "ADM-002",
-      name: "Neha Singh",
-      username: "neha.admin",
-      email: "neha@example.com",
-      role: "Admin",
-      status: "active",
-      department_key: null,
-      department_name: null,
-      created_at: "2024-01-15",
-    },
-  ];
+document.getElementById("btnCreateAdmin")?.addEventListener("click", () => {
+  document.getElementById("createAdminModal").classList.add("open");
+});
 
-  departments = [
-    { department_key: "DEPT-CS", name: "Computer Science" },
-    { department_key: "DEPT-MECH", name: "Mechanical" },
-    { department_key: "DEPT-CIVIL", name: "Civil" },
-  ];
-}
+document.addEventListener("change", async (e) => {
+  const toggle = e.target.closest(".status-toggle");
+  if (!toggle) return;
+
+  const adminId = toggle.dataset.id;
+  const active = toggle.checked;
+
+  try {
+    await authFetch(`${API}/manager/toggle-admin-status`, {
+      method: "POST",
+      body: JSON.stringify({
+        admin_id: adminId,
+        active: active
+      })
+    });
+
+    showToast(
+      active ? "Admin enabled" : "Admin disabled"
+    );
+
+    loadAdmins();
+  } catch (err) {
+    toggle.checked = !active; // revert
+    showToast("Failed to update status", "error");
+  }
+});
+
 
 /* ==========================
-   UTILITIES
+   TOAST
 ========================== */
 function showToast(msg, type = "success") {
   const box = document.getElementById("toastContainer");
@@ -66,12 +55,14 @@ function showToast(msg, type = "success") {
   t.className = `toast ${type === "error" ? "toast-error" : "toast-success"}`;
   t.innerHTML = `<span>${type === "error" ? "⚠️" : "✅"}</span><span>${msg}</span>`;
   box.appendChild(t);
+
   setTimeout(() => t.remove(), 3000);
 }
 
-function isAssigned(a) {
-  return !!a.department_key;
-}
+/* ==========================
+   HELPERS
+========================== */
+const isAssigned = (a) => !!a.department_key;
 
 /* ==========================
    FILTER + SORT
@@ -83,7 +74,7 @@ function getFilteredAdmins() {
     const t = searchTerm.toLowerCase();
     list = list.filter(
       (a) =>
-        a.admin_key.toLowerCase().includes(t) ||
+        a.id.toLowerCase().includes(t) ||
         a.name.toLowerCase().includes(t) ||
         (a.department_name || "").toLowerCase().includes(t)
     );
@@ -101,294 +92,369 @@ function getFilteredAdmins() {
   return list;
 }
 
+let passwordAdminId = null;
+
+// Open modal
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".change-password-btn");
+  if (!btn) return;
+
+  passwordAdminId = btn.dataset.id;
+  changePasswordModal.classList.add("open");
+});
+
+// Close modal
+["closeChangePwd", "cancelChangePwd"].forEach((id) => {
+  document.getElementById(id)?.addEventListener("click", () => {
+    changePasswordModal.classList.remove("open");
+    newAdminPassword.value = "";
+  });
+});
+
+// Submit password change
+changePasswordForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const password = newAdminPassword.value.trim();
+  if (!password) return;
+
+  const confirmed = confirm(
+    "Are you sure you want to change this admin’s password?\n\nThe admin will need to log in again."
+  );
+
+  if (!confirmed) return;
+
+  try {
+    await authFetch(`${API}/manager/change-admin-password`, {
+      method: "POST",
+      body: JSON.stringify({
+        admin_id: passwordAdminId,
+        password: password,
+      }),
+    });
+
+    showToast("Password updated successfully");
+    changePasswordModal.classList.remove("open");
+    newAdminPassword.value = "";
+  } catch (err) {
+    showToast("Failed to update password", "error");
+  }
+});
+
+
 /* ==========================
    RENDER TABLE
 ========================== */
 function renderAdmins() {
   const tbody = document.querySelector("#adminTable tbody");
   const count = document.getElementById("adminCount");
-  if (!tbody) return;
+  const empty = document.getElementById("adminEmptyState");
 
   tbody.innerHTML = "";
   const rows = getFilteredAdmins();
-  if (count) count.textContent = rows.length;
+  count.textContent = rows.length;
+
+  if (rows.length === 0) {
+    empty.style.display = "block";
+    return;
+  }
+  empty.style.display = "none";
 
   rows.forEach((a) => {
     /* MAIN ROW */
-    const tr = document.createElement("tr");
-    tr.className = "admin-row";
-    tr.innerHTML = `
-      <td>
-        <button class="expand-toggle">
-          <i class="ph ph-caret-right"></i>
-        </button>
-      </td>
-      <td><span class="admin-key-pill">${a.admin_key}</span></td>
-      <td>${a.name}</td>
-      <td>${a.department_name || "—"}</td>
-      <td>
-        <span class="status-badge ${isAssigned(a) ? "assigned" : "unassigned"}">
-          ${isAssigned(a) ? "Assigned" : "Not Assigned"}
-        </span>
-      </td>
-      <td>
-        <button class="pill-btn edit-btn" data-id="${a.id}">Edit</button>
-      </td>
-    `;
-    tbody.appendChild(tr);
+    tbody.insertAdjacentHTML(
+      "beforeend",
+      `
+      <tr class="admin-row">
+        <td>
+          <button class="expand-toggle" data-expand="${a.id}">
+            <i class="ph ph-caret-right"></i>
+          </button>
+        </td>
+        <td><span class="admin-key-pill">${a.id}</span></td>
+        <td>${a.name}</td>
+        <td>${a.department_name || "—"}</td>
+        <td>
+          <span class="status-badge ${isAssigned(a) ? "assigned" : "unassigned"}">
+            ${isAssigned(a) ? "Assigned" : "Not Assigned"}
+          </span>
+        </td>
+        <td>
+          <label class="status-switch">
+  <input type="checkbox"
+         class="status-toggle"
+         data-id="${a.id}"
+         ${a.is_active ? "checked" : ""}>
+  <span class="slider"></span>
+</label>
 
-    /* EXPANDED ROW */
-    const exp = document.createElement("tr");
-    exp.className = "expand-row";
-    exp.style.display = "none";
-    exp.innerHTML = `
-      <td colspan="6">
-        <div class="admin-expand-inner">
-          <div class="admin-detail-grid">
-            <div><div class="admin-detail-label">Username</div><div>${a.username}</div></div>
-            <div><div class="admin-detail-label">Email</div><div>${a.email}</div></div>
-            <div><div class="admin-detail-label">Role</div><div>${a.role}</div></div>
-            <div><div class="admin-detail-label">Created</div><div>${a.created_at}</div></div>
-            <div><div class="admin-detail-label">Department</div><div>${a.department_name || "—"}</div></div>
-            <div><div class="admin-detail-label">Department Key</div><div>${a.department_key || "—"}</div></div>
-          </div>
+        </td>
+      </tr>
+      <tr class="expand-row" data-expand-row-for="${a.id}" style="display:none">
+        <td colspan="6">
+          <div class="admin-expand-wrap">
+  <div class="admin-expand-header">
+    <div>
+      <h4>Admin Details — ${a.name}</h4>
+      <p>Administrator profile and department assignment.</p>
+    </div>
 
-          <div class="expand-actions">
-            <button class="pill-btn assign-btn" data-id="${a.id}">
-              Change Assignment
-            </button>
-            ${
-              a.department_key
-                ? `<button class="pill-btn delete-btn remove-assign-btn" data-id="${a.id}">
-                    Remove Assignment
-                  </button>`
-                : ""
-            }
-          </div>
-        </div>
-      </td>
-    `;
-    tbody.appendChild(exp);
+    <button class="btn-gold edit-btn" data-id="${a.id}">
+    Edit Admin
+  </button>
+  </div>
+
+  <div class="admin-expand-rows">
+    <div class="detail-row">
+      <span>Admin ID</span>
+      <strong>${a.id}</strong>
+    </div>
+
+    <div class="detail-row">
+      <span>Email</span>
+      <strong>${a.email}</strong>
+    </div>
+
+
+    <div class="detail-row">
+      <span>Department</span>
+      <strong>${a.department_name || "—"}</strong>
+    </div>
+
+    <div class="detail-row">
+      <span>Department Key</span>
+      <strong>${a.department_key || "—"}</strong>
+    </div>
+  </div>
+
+  <div class="admin-expand-actions">
+    <button class="pill-btn warning-btn change-password-btn"
+        data-id="${a.id}">
+  Change Password
+</button>
+
+    <button class="pill-btn assign-btn" data-id="${a.id}">
+      Change Assignment
+    </button>
+    ${
+      a.department_key
+        ? `<button class="pill-btn delete-btn remove-assign-btn" data-id="${a.id}">
+            Remove Assignment
+          </button>`
+        : ""
+    }
+  </div>
+</div>
+
+        </td>
+      </tr>
+    `
+    );
   });
 }
 
 /* ==========================
-   EXPAND TOGGLE
+   EXPAND / COLLAPSE
 ========================== */
 document.addEventListener("click", (e) => {
   const toggle = e.target.closest(".expand-toggle");
   if (!toggle) return;
 
-  const deptKey = toggle.dataset.expand;
-  const expandRow = document.querySelector(
-    `tr.expand-row[data-expand-row-for="${deptKey}"]`
+  const id = toggle.dataset.expand;
+  const row = document.querySelector(
+    `tr.expand-row[data-expand-row-for="${id}"]`
   );
 
-  if (!expandRow) return;
+  const isOpen = row.classList.contains("open");
 
-  const isOpen = expandRow.classList.contains("active");
+  // Close all others smoothly
+  document.querySelectorAll(".expand-row.open").forEach((r) => {
+    r.classList.remove("open");
 
-  // close all others (same as admins page)
-  document.querySelectorAll(".expand-row.active").forEach((row) => {
-    row.classList.remove("active");
-    row.style.display = "none";
+    // wait for animation before hiding
+    setTimeout(() => {
+      r.style.display = "none";
+    }, 300);
   });
 
-  document.querySelectorAll(".expand-toggle.open").forEach((btn) =>
-    btn.classList.remove("open")
-  );
+  document.querySelectorAll(".expand-toggle").forEach((t) => {
+    t.classList.remove("open");
+  });
 
+  // Toggle selected
   if (!isOpen) {
-    expandRow.classList.add("active");
-    expandRow.style.display = "table-row";
+    row.style.display = "table-row";
+
+    // force reflow so animation triggers
+    row.offsetHeight;
+
+    row.classList.add("open");
     toggle.classList.add("open");
   }
 });
 
 
+
+
 /* ==========================
-   ASSIGNMENT MODALS
+   SEARCH / FILTER
 ========================== */
-document.addEventListener("click", (e) => {
-  const btn = e.target.closest(".assign-btn");
-  if (!btn) return;
+adminSearch.addEventListener("input", (e) => {
+  searchTerm = e.target.value;
+  renderAdmins();
+});
 
-  activeAdminId = btn.dataset.id;
-  const admin = admins.find((a) => a.id === activeAdminId);
+adminUnifiedFilter.addEventListener("change", (e) => {
+  const val = e.target.value;
+  if (val === "az" || val === "za") sortFilter = val;
+  else statusFilter = val;
+  renderAdmins();
+});
 
-  document.getElementById("assignAdminName").textContent = admin.name;
+/* ==========================
+   LOAD DATA
+========================== */
+async function loadAdmins() {
+  const res = await authFetch(`${API}/manager/admins`);
+  const data = await res.json();
+  admins = data.admins || [];
+  renderAdmins();
+}
 
-  const select = document.getElementById("assignDeptSelect");
-  select.innerHTML = `<option value="">Select Department</option>`;
-  departments.forEach((d) => {
-    select.innerHTML += `<option value="${d.department_key}">${d.name}</option>`;
+async function loadDepartments() {
+  const res = await authFetch(`${API}/manager/departments`);
+  const data = await res.json();
+  departments = data.departments || [];
+}
+
+/* ==========================
+   CREATE ADMIN
+========================== */
+createAdminForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  const name = newAdminName.value.trim();
+  const email = newAdminEmail.value.trim();
+
+  await authFetch(`${API}/manager/create-admin`, {
+    method: "POST",
+    body: JSON.stringify({ full_name: name, email, password: "Temp@123" }),
   });
 
-  openModal("assignModal");
-});
-
-document.getElementById("saveAssignmentBtn")?.addEventListener("click", () => {
-  const select = document.getElementById("assignDeptSelect");
-  const deptKey = select.value;
-  const dept = departments.find((d) => d.department_key === deptKey);
-
-  const admin = admins.find((a) => a.id === activeAdminId);
-  admin.department_key = deptKey || null;
-  admin.department_name = dept ? dept.name : null;
-
-  closeModal("assignModal");
-  renderAdmins();
-  showToast("Department updated");
+  createAdminModal.classList.remove("open");
+  showToast("Admin created");
+  loadAdmins();
 });
 
 /* ==========================
-   REMOVE ASSIGNMENT
-========================== */
-document.addEventListener("click", (e) => {
-  const btn = e.target.closest(".remove-assign-btn");
-  if (!btn) return;
-  activeAdminId = btn.dataset.id;
-  openModal("removeAssignModal");
-});
-
-document.getElementById("confirmRemoveAssign")?.addEventListener("click", () => {
-  const admin = admins.find((a) => a.id === activeAdminId);
-  admin.department_key = null;
-  admin.department_name = null;
-
-  closeModal("removeAssignModal");
-  renderAdmins();
-  showToast("Assignment removed");
-});
-
-/* ==========================
-   EDIT / DELETE ADMIN
+   EDIT ADMIN
 ========================== */
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(".edit-btn");
   if (!btn) return;
 
-  activeAdminId = btn.dataset.id;
-  const a = admins.find((x) => x.id === activeAdminId);
+  const admin = admins.find((a) => a.id === btn.dataset.id);
+  activeAdminId = admin.id;
 
-  editAdminName.value = a.name;
-  editAdminEmail.value = a.email;
-  editAdminStatus.value = a.status;
+  editAdminName.value = admin.name;
+  editAdminEmail.value = admin.email;
 
-  openModal("editAdminModal");
+
+  editAdminModal.classList.add("open");
 });
 
-editAdminForm?.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const a = admins.find((x) => x.id === activeAdminId);
-  a.name = editAdminName.value;
-  a.email = editAdminEmail.value;
-  a.status = editAdminStatus.value;
-
-  closeModal("editAdminModal");
-  renderAdmins();
-  showToast("Admin updated");
-});
-
-deleteAdminBtn?.addEventListener("click", () => {
-  if (!confirm("Delete this admin permanently?")) return;
-  admins = admins.filter((a) => a.id !== activeAdminId);
-  closeModal("editAdminModal");
-  renderAdmins();
-  showToast("Admin deleted", "error");
-});
-
-/* ==========================
-   SEARCH / FILTER / SORT
-========================== */
-adminSearch?.addEventListener("input", (e) => {
-  searchTerm = e.target.value;
-  renderAdmins();
-});
-
-/* ==========================
-   MODAL HELPERS
-========================== */
-function openModal(id) {
-  document.getElementById(id)?.classList.add("open");
-}
-
-function closeModal(id) {
-  document.getElementById(id)?.classList.remove("open");
-}
-
-document.querySelectorAll("[data-close-modal]").forEach((btn) => {
-  btn.addEventListener("click", () => closeModal(btn.dataset.closeModal));
-});
-
-/* ==========================
-   INIT (🔥 IMPORTANT FIX)
-========================== */
-document.addEventListener("DOMContentLoaded", () => {
-
-  // ✅ THIS WAS THE MISSING PIECE
-  if (window.AppLayout && typeof AppLayout.initLayout === "function") {
-    AppLayout.initLayout();
-  }
-  loadProfile();
-  seedDemoData();   // remove when backend ready
-  renderAdmins();
-});
-
-const unifiedFilter = document.getElementById("adminUnifiedFilter");
-
-unifiedFilter?.addEventListener("change", (e) => {
-  const value = e.target.value;
-
-  // Reset defaults
-  statusFilter = "all";
-  sortFilter = "az";
-
-  if (value === "assigned" || value === "unassigned") {
-    statusFilter = value;
-  } else if (value === "az" || value === "za") {
-    sortFilter = value;
-  } else {
-    // all
-    statusFilter = "all";
-    sortFilter = "az";
-  }
-
-  renderAdmins();
-});
-
-
-document.getElementById("btnCreateAdmin")?.addEventListener("click", () => {
-  openModal("createAdminModal");
-});
-
-createAdminForm?.addEventListener("submit", (e) => {
+editAdminForm.addEventListener("submit", async (e) => {
   e.preventDefault();
 
-  const name = newAdminName.value.trim();
-  const username = newAdminUsername.value.trim();
-  const email = newAdminEmail.value.trim();
+  try {
+    await authFetch(`${API}/manager/update-admin`, {
+      method: "PUT",
+      body: JSON.stringify({
+        admin_id: activeAdminId,
+        full_name: editAdminName.value.trim(),
+        email: editAdminEmail.value.trim(),
+      }),
+    });
 
-  if (!name || !username || !email) {
-    showToast("All fields are required", "error");
-    return;
+    editAdminModal.classList.remove("open");
+    showToast("Admin updated successfully");
+    loadAdmins();
+  } catch (err) {
+    showToast("Failed to update admin", "error");
+  }
+});
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-close-modal]");
+  if (!btn) return;
+
+  const modalId = btn.dataset.closeModal;
+  const modal = document.getElementById(modalId);
+
+  if (modal) {
+    modal.classList.remove("open");
+  }
+});
+
+
+/* ==========================
+   ASSIGN / REMOVE ASSIGNMENT
+========================== */
+document.addEventListener("click", async (e) => {
+  const assignBtn = e.target.closest(".assign-btn");
+  const removeBtn = e.target.closest(".remove-assign-btn");
+
+  if (assignBtn) {
+    activeAdminId = assignBtn.dataset.id;
+    await loadDepartments();
+
+    assignDeptSelect.innerHTML = departments
+      .map(
+        (d) =>
+          `<option value="${d.department_key}">${d.name}</option>`
+      )
+      .join("");
+
+    assignAdminName.textContent =
+      admins.find((a) => a.id === activeAdminId)?.name || "—";
+
+    assignModal.classList.add("open");
   }
 
-  // DEMO ADMIN (frontend only)
-  admins.push({
-    id: Date.now().toString(),
-    admin_key: `ADM-${Math.floor(100 + Math.random() * 900)}`,
-    name,
-    username,
-    email,
-    role: "Admin",
-    status: "active",
-    department_key: null,
-    department_name: null,
-    created_at: new Date().toISOString().split("T")[0]
+  if (removeBtn) {
+    activeAdminId = removeBtn.dataset.id;
+    removeAssignModal.classList.add("open");
+  }
+});
+
+saveAssignmentBtn.addEventListener("click", async () => {
+  await authFetch(`${API}/manager/assign-admin`, {
+    method: "POST",
+    body: JSON.stringify({
+      admin_id: activeAdminId,
+      department_key: assignDeptSelect.value,
+    }),
   });
 
-  closeModal("createAdminModal");
-  renderAdmins();
-  showToast("Admin created (demo mode)");
+  assignModal.classList.remove("open");
+  showToast("Assignment updated");
+  loadAdmins();
+});
+
+confirmRemoveAssign.addEventListener("click", async () => {
+  await authFetch(`${API}/manager/remove-admin-assignment`, {
+    method: "POST",
+    body: JSON.stringify({ admin_id: activeAdminId }),
+  });
+
+  removeAssignModal.classList.remove("open");
+  showToast("Assignment removed");
+  loadAdmins();
+});
+
+/* ==========================
+   INIT
+========================== */
+document.addEventListener("DOMContentLoaded", () => {
+  loadAdmins();
 });

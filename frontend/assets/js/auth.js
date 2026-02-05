@@ -124,9 +124,8 @@ async function authFetch(url, options = {}) {
     } catch (e) {
       console.warn("Refresh failed, clearing auth", e);
       clearAuth();
-      // Optional: redirect to login
-      // window.location.href = "/";
-      throw e;
+      window.location.href = "/index.html";
+      return;
     }
   }
 
