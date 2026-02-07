@@ -110,6 +110,7 @@ def allowed_file(filename):
 
 
 @settings_bp.route("/logo", methods=["PUT"])
+@jwt_required()
 @role_required("Manager")
 def upload_system_logo():
     if "logo" not in request.files:
@@ -161,6 +162,7 @@ def upload_system_logo():
 
 
 @settings_bp.route("/background", methods=["PUT"])
+@jwt_required()
 @role_required("Manager")
 def upload_system_background():
     if "background" not in request.files:

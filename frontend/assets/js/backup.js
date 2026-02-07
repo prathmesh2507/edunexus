@@ -1,9 +1,70 @@
 const API_BASE = window.location.origin;
 
-/* BACKUP DOWNLOAD */
-function downloadBackup(format) {
-  window.location.href = `${API_BASE}/manager/backup?format=${format}`;
+function safeToast(msg, type = "info") {
+  if (typeof safeToast === "function") {
+    safeToast(msg, type);
+  } else {
+    console.warn("Toast:", msg);
+  }
 }
+
+
+/* BACKUP DOWNLOAD */
+async function downloadBackup(format) {
+  const loader = document.getElementById("backupLoader");
+
+  try {
+    // ⏳ show loader
+    loader.classList.add("active");
+
+    const res = await authFetch(
+      `/manager/backup?format=${format}`,
+      { method: "GET" }
+    );
+
+    if (!res.ok) {
+      safeToast("Backup download failed", "error");
+      return;
+    }
+
+    const blob = await res.blob();
+
+    // 📁 timestamped filename
+    const now = new Date();
+    const date =
+      now.getFullYear() + "-" +
+      String(now.getMonth() + 1).padStart(2, "0") + "-" +
+      String(now.getDate()).padStart(2, "0");
+
+    const time =
+      String(now.getHours()).padStart(2, "0") + "-" +
+      String(now.getMinutes()).padStart(2, "0");
+
+    const filename = `backup_${date}_${time}.${format}`;
+
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    window.URL.revokeObjectURL(url);
+
+    safeToast("Backup downloaded successfully", "success");
+
+  } catch (err) {
+    console.error(err);
+    safeToast("Network error while downloading backup", "error");
+
+  } finally {
+    // ⏳ hide loader
+    loader.classList.remove("active");
+  }
+}
+
 
 /* SCHEDULE */
 async function saveBackupSchedule() {
@@ -16,10 +77,10 @@ async function saveBackupSchedule() {
   });
 
   if (res.ok) {
-    showToast("Backup schedule saved", "success");
+    safeToast("Backup schedule saved", "success");
     loadSchedule();
   } else {
-    showToast("Failed to save schedule", "error");
+    safeToast("Failed to save schedule", "error");
   }
 }
 
@@ -59,7 +120,7 @@ confirmBtn.addEventListener("click", async () => {
   const fileInput = document.getElementById("restoreFile");
 
   if (!fileInput.files.length) {
-    showToast("Select a JSON backup file", "error");
+    safeToast("Select a JSON backup file", "error");
     return;
   }
 
@@ -74,10 +135,10 @@ confirmBtn.addEventListener("click", async () => {
   const data = await res.json();
 
   if (res.ok) {
-    showToast("System restored successfully", "success");
+    safeToast("System restored successfully", "success");
     closeRestoreModal();
   } else {
-    showToast(data.error || "Restore failed", "error");
+    safeToast(data.error || "Restore failed", "error");
   }
 });
 

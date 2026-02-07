@@ -104,9 +104,13 @@ async function refreshTokens() {
 async function authFetch(url, options = {}) {
   const finalOptions = { ...options };
   finalOptions.headers = {
-    ...(options.headers || {}),
-    "Content-Type": options.headers?.["Content-Type"] || "application/json",
-  };
+  ...(options.headers || {}),
+};
+
+if (!(finalOptions.body instanceof FormData)) {
+  finalOptions.headers["Content-Type"] =
+    finalOptions.headers["Content-Type"] || "application/json";
+}
 
   const token = getAccessToken();
   if (token) {
