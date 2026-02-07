@@ -15,235 +15,281 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib import colors
 
 
-manager_bp = Blueprint('manager_bp', __name__)
+manager_bp = Blueprint("manager_bp", __name__)
+
 
 # ------------------------------
 # Utility: Department Key Generator
 # ------------------------------
 def generate_department_key(name):
-    prefix = ''.join([word[0].upper() for word in name.split()[:2]])
-    random_digits = ''.join(random.choices(string.digits, k=6))
+    prefix = "".join([word[0].upper() for word in name.split()[:2]])
+    random_digits = "".join(random.choices(string.digits, k=6))
     return f"DEPT-{prefix}-{random_digits}"
 
+
 def generate_backup():
-    collections = ['users', 'departments', 'years_sems', 'logs']
+    collections = ["users", "departments", "years_sems", "logs"]
     backup = {}
 
     for col in collections:
-        backup[col] = list(
-            mongo.db[col].find({}, {'_id': 0})
-        )
+        if col == "logs":
+            backup[col] = list(
+                mongo.db.logs.find({}, {"_id": 0})
+                .sort("timestamp", -1)
+                .limit(50)  # 🔥 LIMIT
+            )
+        else:
+            backup[col] = list(mongo.db[col].find({}, {"_id": 0}))
 
     return backup
-
 
 
 # ------------------------------
 # 1️⃣ CREATE DEPARTMENT
 # ------------------------------
-@manager_bp.route('/create-department', methods=['POST'])
+@manager_bp.route("/create-department", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def create_department():
     data = request.get_json()
-    name = data.get('name')
-    description = data.get('description', '')
+    name = data.get("name")
+    description = data.get("description", "")
 
     if not name or not isinstance(name, str):
-        return jsonify({'msg': 'Department name is required and must be a string'}), 422
+        return jsonify({"msg": "Department name is required and must be a string"}), 422
 
-    existing = mongo.db.departments.find_one({'name': name})
+    existing = mongo.db.departments.find_one({"name": name})
     if existing:
-        return jsonify({'msg': 'Department already exists'}), 400
+        return jsonify({"msg": "Department already exists"}), 400
 
     department_key = generate_department_key(name)
     department = {
-        'name': name.strip(),
-        'description': description.strip(),
-        'department_key': department_key,
-        'created_at': datetime.utcnow()
+        "name": name.strip(),
+        "description": description.strip(),
+        "department_key": department_key,
+        "created_at": datetime.utcnow(),
     }
 
     mongo.db.departments.insert_one(department)
-    mongo.db.logs.insert_one({
-        'action': 'Department Created',
-        'name': name,
-        'by': 'Manager',
-        'timestamp': datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Department Created",
+            "name": name,
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({'status': 'ok', 'msg': 'Department created successfully', 'department_key': department_key}), 201
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": "Department created successfully",
+                "department_key": department_key,
+            }
+        ),
+        201,
+    )
 
 
 # ------------------------------
 # 2️⃣ GET ALL DEPARTMENTS
 # ------------------------------
-@manager_bp.route('/departments', methods=['GET'])
+@manager_bp.route("/departments", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def get_departments():
-    departments = list(mongo.db.departments.find({}, {'_id': 0}))
-    return jsonify({'departments': departments}), 200
+    departments = list(mongo.db.departments.find({}, {"_id": 0}))
+    return jsonify({"departments": departments}), 200
 
 
 # ------------------------------
 # 3️⃣ ASSIGN ADMIN TO DEPARTMENT
 # ------------------------------
-@manager_bp.route('/assign-admin', methods=['POST'])
+@manager_bp.route("/assign-admin", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def assign_admin():
     data = request.get_json()
-    admin_id = data.get('admin_id')
-    department_key = data.get('department_key')
+    admin_id = data.get("admin_id")
+    department_key = data.get("department_key")
 
     if not admin_id or not department_key:
-        return jsonify({'msg': 'admin_id and department_key are required'}), 422
+        return jsonify({"msg": "admin_id and department_key are required"}), 422
 
-    admin = mongo.db.users.find_one({'user_id': admin_id, 'role': 'Admin'})
+    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
-        return jsonify({'msg': 'Invalid admin_id or not an Admin'}), 404
+        return jsonify({"msg": "Invalid admin_id or not an Admin"}), 404
 
-    department = mongo.db.departments.find_one({'department_key': department_key})
+    department = mongo.db.departments.find_one({"department_key": department_key})
     if not department:
-        return jsonify({'msg': 'Invalid department_key'}), 404
+        return jsonify({"msg": "Invalid department_key"}), 404
 
     mongo.db.departments.update_one(
-        {'department_key': department_key},
-        {'$set': {'assigned_admin': admin_id}}
+        {"department_key": department_key}, {"$set": {"assigned_admin": admin_id}}
     )
 
-    mongo.db.logs.insert_one({
-        'action': 'Admin Assigned',
-        'admin_id': admin_id,
-        'department_key': department_key,
-        'by': 'Manager',
-        'timestamp': datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Admin Assigned",
+            "admin_id": admin_id,
+            "department_key": department_key,
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({'status': 'ok', 'msg': f'Admin {admin_id} assigned to {department["name"]}'}), 200
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": f'Admin {admin_id} assigned to {department["name"]}',
+            }
+        ),
+        200,
+    )
 
 
 # ------------------------------
 # 4️⃣ CREATE YEAR/SEM UNDER DEPARTMENT
 # ------------------------------
-@manager_bp.route('/create-year-sem', methods=['POST'])
+@manager_bp.route("/create-year-sem", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def create_year_sem():
     data = request.get_json()
-    department_key = data.get('department_key')
-    name = data.get('name')
-    type_ = data.get('type', 'year')
-    start_month = data.get('start_month')
-    end_month = data.get('end_month')
+    department_key = data.get("department_key")
+    name = data.get("name")
+    type_ = data.get("type", "year")
+    start_month = data.get("start_month")
+    end_month = data.get("end_month")
 
     if not department_key or not name:
-        return jsonify({'msg': 'department_key and name are required'}), 422
+        return jsonify({"msg": "department_key and name are required"}), 422
 
-    department = mongo.db.departments.find_one({'department_key': department_key})
+    department = mongo.db.departments.find_one({"department_key": department_key})
     if not department:
-        return jsonify({'msg': 'Invalid department_key'}), 404
+        return jsonify({"msg": "Invalid department_key"}), 404
 
     year_sem = {
-        'department_key': department_key,
-        'name': name,
-        'type': type_,
-        'start_month': start_month,
-        'end_month': end_month,
-        'created_at': datetime.utcnow()
+        "department_key": department_key,
+        "name": name,
+        "type": type_,
+        "start_month": start_month,
+        "end_month": end_month,
+        "created_at": datetime.utcnow(),
     }
 
     mongo.db.years_sems.insert_one(year_sem)
-    mongo.db.logs.insert_one({
-        'action': f'{type_.capitalize()} Created',
-        'name': name,
-        'department_key': department_key,
-        'by': 'Manager',
-        'timestamp': datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": f"{type_.capitalize()} Created",
+            "name": name,
+            "department_key": department_key,
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({
-        'status': 'ok',
-        'msg': f'{type_.capitalize()} "{name}" created under {department["name"]}',
-        'data': year_sem
-    }), 201
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": f'{type_.capitalize()} "{name}" created under {department["name"]}',
+                "data": year_sem,
+            }
+        ),
+        201,
+    )
+
 
 # ------------------------------
 # 5️⃣ VIEW USERS BY ROLE
 # ------------------------------
-@manager_bp.route('/view-users', methods=['GET'])
+@manager_bp.route("/view-users", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def view_users():
-    role = request.args.get('role')
+    role = request.args.get("role")
     if not role:
-        return jsonify({'msg': 'Please provide ?role=Admin/Teacher/Student/Librarian/Manager'}), 400
+        return (
+            jsonify(
+                {"msg": "Please provide ?role=Admin/Teacher/Student/Librarian/Manager"}
+            ),
+            400,
+        )
 
-    valid_roles = ['Admin', 'Teacher', 'Student', 'Librarian', 'Manager']
+    valid_roles = ["Admin", "Teacher", "Student", "Librarian", "Manager"]
     if role not in valid_roles:
-        return jsonify({'msg': 'Invalid role specified'}), 422
+        return jsonify({"msg": "Invalid role specified"}), 422
 
-    users = list(mongo.db.users.find({'role': role}, {'_id': 0, 'password': 0}))
-    return jsonify({'count': len(users), 'users': users}), 200
+    users = list(mongo.db.users.find({"role": role}, {"_id": 0, "password": 0}))
+    return jsonify({"count": len(users), "users": users}), 200
 
 
 # ------------------------------
 # 6️⃣ MANAGER DASHBOARD (STATS & GRAPH DATA)
 # ------------------------------
-@manager_bp.route('/dashboard', methods=['GET'])
+@manager_bp.route("/dashboard", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def manager_dashboard():
     total_departments = mongo.db.departments.count_documents({})
     total_users = mongo.db.users.count_documents({})
-    total_admins = mongo.db.users.count_documents({'role': 'Admin'})
-    total_teachers = mongo.db.users.count_documents({'role': 'Teacher'})
-    total_students = mongo.db.users.count_documents({'role': 'Student'})
-    total_librarians = mongo.db.users.count_documents({'role': 'Librarian'})
+    total_admins = mongo.db.users.count_documents({"role": "Admin"})
+    total_teachers = mongo.db.users.count_documents({"role": "Teacher"})
+    total_students = mongo.db.users.count_documents({"role": "Student"})
+    total_librarians = mongo.db.users.count_documents({"role": "Librarian"})
 
     stats = {
-        'total_departments': total_departments,
-        'total_users': total_users,
-        'admins': total_admins,
-        'teachers': total_teachers,
-        'students': total_students,
-        'librarians': total_librarians,
-        'active_sessions': random.randint(3, 15),  # placeholder for now
-        'attendance_overview': random.randint(70, 95),  # simulated %
+        "total_departments": total_departments,
+        "total_users": total_users,
+        "admins": total_admins,
+        "teachers": total_teachers,
+        "students": total_students,
+        "librarians": total_librarians,
+        "active_sessions": random.randint(3, 15),  # placeholder for now
+        "attendance_overview": random.randint(70, 95),  # simulated %
     }
 
-    return jsonify({'status': 'ok', 'stats': stats}), 200
+    return jsonify({"status": "ok", "stats": stats}), 200
 
 
 # ------------------------------
 # 7️⃣ VIEW SYSTEM LOGS
 # ------------------------------
-@manager_bp.route('/logs', methods=['GET'])
+@manager_bp.route("/logs", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def view_logs():
-    logs = list(mongo.db.logs.find({}, {'_id': 0}).sort('timestamp', -1).limit(25))
-    return jsonify({'logs': logs}), 200
+    logs = list(mongo.db.logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(25))
+    return jsonify({"logs": logs}), 200
 
 
 # ------------------------------
 # 8️⃣ REAL-TIME ANALYTICS
 # ------------------------------
-@manager_bp.route('/analytics', methods=['GET'])
+@manager_bp.route("/analytics", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def analytics():
-    active_users = list(mongo.db.users.find({}, {'_id': 0, 'user_id': 1, 'role': 1, 'email': 1}))
-    return jsonify({
-        'active_count': len(active_users),
-        'timestamp': datetime.utcnow(),
-        'users': active_users
-    }), 200
+    active_users = list(
+        mongo.db.users.find({}, {"_id": 0, "user_id": 1, "role": 1, "email": 1})
+    )
+    return (
+        jsonify(
+            {
+                "active_count": len(active_users),
+                "timestamp": datetime.utcnow(),
+                "users": active_users,
+            }
+        ),
+        200,
+    )
 
 
 # ------------------------------
-# 9️⃣ DATA BACKUP 
+# 9️⃣ DATA BACKUP
 # ------------------------------
 @manager_bp.route("/backup", methods=["GET"])
 @jwt_required()
@@ -261,12 +307,10 @@ def backup_data():
     )
 
     # -------------------------
-    # JSON BACKUP
+    # JSON BACKUP (FULL DATA)
     # -------------------------
     if fmt == "json":
-        buffer = io.BytesIO(
-            json.dumps(backup, indent=4, default=str).encode("utf-8")
-        )
+        buffer = io.BytesIO(json.dumps(backup, indent=4, default=str).encode("utf-8"))
         return send_file(
             buffer,
             as_attachment=True,
@@ -274,10 +318,27 @@ def backup_data():
             mimetype="application/json",
         )
 
+    # =========================================================
+    # 🔥 FIX 2: CLEAN LOGS FOR VISUAL EXPORTS
+    # =========================================================
+    cleaned_backup = {}
+
+    for section, records in backup.items():
+        if section == "logs":
+            cleaned_records = []
+            for r in records:
+                r = dict(r)
+                r.pop("info", None)
+                r.pop("updated_fields", None)
+                cleaned_records.append(r)
+            cleaned_backup[section] = cleaned_records
+        else:
+            cleaned_backup[section] = records
+
     # -------------------------
     # PDF BACKUP
     # -------------------------
-    elif fmt == "pdf":
+    if fmt == "pdf":
         buffer = io.BytesIO()
 
         doc = SimpleDocTemplate(
@@ -310,7 +371,7 @@ def backup_data():
         )
         elements.append(Spacer(1, 24))
 
-        for section, records in backup.items():
+        for section, records in cleaned_backup.items():
             elements.append(
                 Paragraph(
                     f"<b>{section.upper()}</b> ({len(records)} records)",
@@ -320,9 +381,7 @@ def backup_data():
             elements.append(Spacer(1, 10))
 
             if not records:
-                elements.append(
-                    Paragraph("No records found.", styles["Normal"])
-                )
+                elements.append(Paragraph("No records found.", styles["Normal"]))
                 elements.append(Spacer(1, 20))
                 continue
 
@@ -349,7 +408,9 @@ def backup_data():
                         ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
                         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                         ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
-                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        # 🔥 FIX 3
+                        ("FONTSIZE", (0, 0), (-1, -1), 7),
+                        ("WORDWRAP", (0, 0), (-1, -1), True),
                         ("VALIGN", (0, 0), (-1, -1), "TOP"),
                         ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
                     ]
@@ -361,11 +422,7 @@ def backup_data():
 
         def on_page(canvas, doc):
             canvas.setFont("Helvetica", 9)
-            canvas.drawString(
-                30,
-                A4[1] - 40,
-                f"{header['system']} – Backup Report",
-            )
+            canvas.drawString(30, A4[1] - 40, f"{header['system']} – Backup Report")
             canvas.drawRightString(A4[0] - 30, 20, f"Page {doc.page}")
 
         doc.build(elements, onFirstPage=on_page, onLaterPages=on_page)
@@ -389,7 +446,7 @@ def backup_data():
         doc.add_paragraph(f"Generated by: {header['generated_by']}")
         doc.add_paragraph(f"Generated at: {header['generated_at']}")
 
-        for section, records in backup.items():
+        for section, records in cleaned_backup.items():
             doc.add_heading(section.upper(), level=1)
             doc.add_paragraph(f"Total records: {len(records)}")
 
@@ -425,17 +482,13 @@ def backup_data():
         wb = Workbook()
         wb.remove(wb.active)
 
-        for section, records in backup.items():
+        for section, records in cleaned_backup.items():
             if not records:
                 continue
 
             ws = wb.create_sheet(section[:31])
 
-            headers = set()
-            for r in records:
-                headers.update(r.keys())
-            headers = list(headers)
-
+            headers = list({k for r in records for k in r.keys()})
             ws.append(headers)
 
             for r in records:
@@ -461,117 +514,94 @@ def backup_data():
         )
 
 
-
-
-
-
-
 # ------------------------------
-#  restore-backup 
+#  restore-backup
 # ------------------------------
-@manager_bp.route('/restore-backup', methods=['POST'])
+@manager_bp.route("/restore-backup", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def restore_backup():
-    if 'file' not in request.files:
+    if "file" not in request.files:
         return jsonify({"error": "Backup file required"}), 400
 
-    file = request.files['file']
+    file = request.files["file"]
 
     try:
         backup = json.load(file)
     except Exception:
         return jsonify({"error": "Invalid backup file"}), 400
 
-    collections = ['users', 'departments', 'years_sems', 'logs']
+    collections = ["users", "departments", "years_sems", "logs"]
 
     for col in collections:
         mongo.db[col].delete_many({})
         if col in backup:
             mongo.db[col].insert_many(backup[col])
 
-    mongo.db.logs.insert_one({
-        "action": "System restored from backup",
-        "by": "Manager",
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "System restored from backup",
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({
-        "status": "ok",
-        "message": "System restored successfully"
-    }), 200
-
-
-
-
-
+    return jsonify({"status": "ok", "message": "System restored successfully"}), 200
 
 
 # ------------------------------
-#  SET BACKUP SCHEDULE 
+#  SET BACKUP SCHEDULE
 # ------------------------------
-@manager_bp.route('/backup/schedule', methods=['POST'])
+@manager_bp.route("/backup/schedule", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def set_backup_schedule():
     data = request.get_json()
 
-    frequency = data.get("frequency")   # daily / weekly
-    time = data.get("time")             # HH:MM
+    frequency = data.get("frequency")  # daily / weekly
+    time = data.get("time")  # HH:MM
 
     if frequency not in ["daily", "weekly"]:
         return jsonify({"error": "Invalid frequency"}), 400
 
     mongo.db.backup_settings.update_one(
         {"_id": "system"},
-        {"$set": {
-            "enabled": True,
-            "frequency": frequency,
-            "time": time,
-            "updated_at": datetime.utcnow()
-        }},
-        upsert=True
+        {
+            "$set": {
+                "enabled": True,
+                "frequency": frequency,
+                "time": time,
+                "updated_at": datetime.utcnow(),
+            }
+        },
+        upsert=True,
     )
 
-    mongo.db.logs.insert_one({
-        "action": f"Backup schedule set ({frequency} at {time})",
-        "by": "Manager",
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": f"Backup schedule set ({frequency} at {time})",
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
     return jsonify({"status": "ok"}), 200
 
 
-
-
-
 # ------------------------------
-#  SET BACKUP SCHEDULE 
+#  SET BACKUP SCHEDULE
 # ------------------------------
-@manager_bp.route('/backup/schedule', methods=['GET'])
+@manager_bp.route("/backup/schedule", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def get_backup_schedule():
     settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
     return jsonify({"settings": settings}), 200
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-@manager_bp.route('/profile', methods=['GET'])
+@manager_bp.route("/profile", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def manager_profile():
     user_id = get_jwt_identity()
     user = mongo.db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
@@ -579,9 +609,10 @@ def manager_profile():
         return jsonify({"error": "User not found"}), 404
     return jsonify({"user": user}), 200
 
-@manager_bp.route('/role-distribution', methods=['GET'])
+
+@manager_bp.route("/role-distribution", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def role_distribution():
     roles = ["Admin", "Manager", "Teacher", "Student", "Librarian"]
     result = {}
@@ -591,61 +622,59 @@ def role_distribution():
 
     return jsonify({"status": "ok", "roles": result}), 200
 
-@manager_bp.route('/student-distribution', methods=['GET'])
+
+@manager_bp.route("/student-distribution", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def student_distribution():
-    departments = mongo.db.departments.find({}, {"_id": 0, "name": 1, "department_key": 1})
+    departments = mongo.db.departments.find(
+        {}, {"_id": 0, "name": 1, "department_key": 1}
+    )
     output = {}
 
     for d in departments:
-        count = mongo.db.users.count_documents({"role": "Student", "department_key": d["department_key"]})
+        count = mongo.db.users.count_documents(
+            {"role": "Student", "department_key": d["department_key"]}
+        )
         output[d["name"]] = count
 
     return jsonify({"status": "ok", "distribution": output}), 200
 
 
-
-
-
-
-
 # ----------------------------------------------
 #  🔥 DELETE DEPARTMENT (NEW)
 # ----------------------------------------------
-@manager_bp.route('/delete-department', methods=['DELETE'])
+@manager_bp.route("/delete-department", methods=["DELETE"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def delete_department():
     data = request.get_json()
-    department_key = data.get('department_key')
+    department_key = data.get("department_key")
 
     if not department_key:
-        return jsonify({'msg': 'department_key is required'}), 422
+        return jsonify({"msg": "department_key is required"}), 422
 
     # Check department exists
-    department = mongo.db.departments.find_one({'department_key': department_key})
+    department = mongo.db.departments.find_one({"department_key": department_key})
     if not department:
-        return jsonify({'msg': 'Department not found'}), 404
+        return jsonify({"msg": "Department not found"}), 404
 
     # Delete department
-    mongo.db.departments.delete_one({'department_key': department_key})
+    mongo.db.departments.delete_one({"department_key": department_key})
 
     # Also delete related years/sems
-    mongo.db.years_sems.delete_many({'department_key': department_key})
+    mongo.db.years_sems.delete_many({"department_key": department_key})
 
-    mongo.db.logs.insert_one({
-        'action': 'Department Deleted',
-        'department_key': department_key,
-        'by': 'Manager',
-        'timestamp': datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Department Deleted",
+            "department_key": department_key,
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({'status': 'ok', 'msg': 'Department deleted successfully'}), 200
-
-
-
-
+    return jsonify({"status": "ok", "msg": "Department deleted successfully"}), 200
 
 
 @manager_bp.route("/years-sems/<department_key>", methods=["GET"])
@@ -656,28 +685,29 @@ def get_years_sems(department_key):
         return jsonify({"error": "Department key is required"}), 400
 
     dept = mongo.db.departments.find_one(
-        {"department_key": department_key},
-        {"_id": 0, "name": 1, "department_key": 1}
+        {"department_key": department_key}, {"_id": 0, "name": 1, "department_key": 1}
     )
 
     if not dept:
         return jsonify({"error": "Department not found"}), 404
 
-    years_cursor = mongo.db.years_sems.find(
-        {"department_key": department_key}
-    )
+    years_cursor = mongo.db.years_sems.find({"department_key": department_key})
 
     years = []
     for y in years_cursor:
-        y["_id"] = str(y["_id"])   # ✅ convert ObjectId
+        y["_id"] = str(y["_id"])  # ✅ convert ObjectId
         years.append(y)
 
-    return jsonify({
-        "department_key": department_key,
-        "department_name": dept.get("name"),
-        "years": years
-    }), 200
-
+    return (
+        jsonify(
+            {
+                "department_key": department_key,
+                "department_name": dept.get("name"),
+                "years": years,
+            }
+        ),
+        200,
+    )
 
 
 @manager_bp.route("/year-sem", methods=["PUT"])
@@ -699,10 +729,7 @@ def update_year_sem():
 
     existing = mongo.db.years_sems.find_one({"_id": object_id})
     if not existing:
-        return jsonify({
-            "error": "Year/Sem not found",
-            "debug": {"id": doc_id}
-        }), 404
+        return jsonify({"error": "Year/Sem not found", "debug": {"id": doc_id}}), 404
 
     update_fields = {}
     if "name" in data:
@@ -717,15 +744,12 @@ def update_year_sem():
     if not update_fields:
         return jsonify({"error": "No valid fields to update"}), 400
 
-    mongo.db.years_sems.update_one(
-        {"_id": object_id},
-        {"$set": update_fields}
-    )
+    mongo.db.years_sems.update_one({"_id": object_id}, {"$set": update_fields})
 
-    return jsonify({
-        "message": "Updated successfully",
-        "updated_fields": update_fields
-    }), 200
+    return (
+        jsonify({"message": "Updated successfully", "updated_fields": update_fields}),
+        200,
+    )
 
 
 @manager_bp.route("/year-sem", methods=["DELETE"])
@@ -740,9 +764,7 @@ def delete_year_sem():
         return jsonify({"error": "Valid id and type required"}), 400
 
     try:
-        result = mongo.db.years_sems.delete_one({
-            "_id": ObjectId(doc_id)
-        })
+        result = mongo.db.years_sems.delete_one({"_id": ObjectId(doc_id)})
 
         if result.deleted_count == 0:
             return jsonify({"error": "Document not found"}), 404
@@ -756,65 +778,60 @@ def delete_year_sem():
 # ------------------------------
 # 🔁 UPDATE DEPARTMENT
 # ------------------------------
-@manager_bp.route('/update-department', methods=['PUT'])
+@manager_bp.route("/update-department", methods=["PUT"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def update_department():
     data = request.get_json()
 
-    department_key = data.get('department_key')
-    name = data.get('name')
-    description = data.get('description', '')
+    department_key = data.get("department_key")
+    name = data.get("name")
+    description = data.get("description", "")
 
     if not department_key or not name:
-        return jsonify({'msg': 'department_key and name are required'}), 422
+        return jsonify({"msg": "department_key and name are required"}), 422
 
-    department = mongo.db.departments.find_one(
-        {'department_key': department_key}
-    )
+    department = mongo.db.departments.find_one({"department_key": department_key})
 
     if not department:
-        return jsonify({'msg': 'Department not found'}), 404
+        return jsonify({"msg": "Department not found"}), 404
 
     mongo.db.departments.update_one(
-        {'department_key': department_key},
-        {'$set': {
-            'name': name.strip(),
-            'description': description.strip()
-        }}
+        {"department_key": department_key},
+        {"$set": {"name": name.strip(), "description": description.strip()}},
     )
 
-    mongo.db.logs.insert_one({
-        'action': 'Department Updated',
-        'department_key': department_key,
-        'by': 'Manager',
-        'timestamp': datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Department Updated",
+            "department_key": department_key,
+            "by": "Manager",
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
-    return jsonify({
-        'status': 'ok',
-        'msg': 'Department updated successfully'
-    }), 200
+    return jsonify({"status": "ok", "msg": "Department updated successfully"}), 200
+
 
 # ===============================
 # GET ALL ADMINS (FINAL CLEAN API)
 # ===============================
-@manager_bp.route('/admins', methods=['GET'])
+@manager_bp.route("/admins", methods=["GET"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def get_admins():
     # 1️⃣ Fetch all Admin users
     admins = list(
         mongo.db.users.find(
             {"role": "Admin"},
             {
-                "_id": 0,               # ❌ internal id not needed
-                "user_id": 1,           # ✅ PRIMARY ID
+                "_id": 0,  # ❌ internal id not needed
+                "user_id": 1,  # ✅ PRIMARY ID
                 "full_name": 1,
                 "email": 1,
                 "role": 1,
-                "is_active": 1
-            }
+                "is_active": 1,
+            },
         )
     )
 
@@ -822,12 +839,7 @@ def get_admins():
     departments = list(
         mongo.db.departments.find(
             {"assigned_admin": {"$exists": True}},
-            {
-                "_id": 0,
-                "department_key": 1,
-                "name": 1,
-                "assigned_admin": 1
-            }
+            {"_id": 0, "department_key": 1, "name": 1, "assigned_admin": 1},
         )
     )
 
@@ -835,7 +847,7 @@ def get_admins():
     dept_map = {
         d["assigned_admin"]: {
             "department_key": d["department_key"],
-            "department_name": d["name"]
+            "department_name": d["name"],
         }
         for d in departments
     }
@@ -846,27 +858,27 @@ def get_admins():
         admin_id = a.get("user_id")
         dept = dept_map.get(admin_id)
 
-        result.append({
-            "id": admin_id,                          # ✅ user_id = admin id
-            "name": a.get("full_name"),
-            "email": a.get("email"),
-            "role": a.get("role"),
-            "is_active": a.get("is_active", True),
-            "department_key": dept["department_key"] if dept else None,
-            "department_name": dept["department_name"] if dept else None
-        })
+        result.append(
+            {
+                "id": admin_id,  # ✅ user_id = admin id
+                "name": a.get("full_name"),
+                "email": a.get("email"),
+                "role": a.get("role"),
+                "is_active": a.get("is_active", True),
+                "department_key": dept["department_key"] if dept else None,
+                "department_name": dept["department_name"] if dept else None,
+            }
+        )
 
-    return jsonify({
-        "status": "ok",
-        "admins": result
-    }), 200
+    return jsonify({"status": "ok", "admins": result}), 200
+
 
 # =================================
 # CREATE ADMIN (MANAGER ONLY)
 # =================================
-@manager_bp.route('/create-admin', methods=['POST'])
+@manager_bp.route("/create-admin", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def create_admin():
     data = request.get_json(force=True, silent=True)
     if not data:
@@ -896,6 +908,7 @@ def create_admin():
     # Generate Admin ID (user_id)
     # -----------------------------
     import random, string
+
     while True:
         user_id = "ADM" + "".join(random.choices(string.digits, k=6))
         if not mongo.db.users.find_one({"user_id": user_id}):
@@ -912,12 +925,12 @@ def create_admin():
     # Create admin document
     # -----------------------------
     admin_doc = {
-        "user_id": user_id,          # ✅ ADMIN ID
+        "user_id": user_id,  # ✅ ADMIN ID
         "full_name": full_name,
         "email": email,
         "password": hashed,
-        "role": "Admin",             # 🔒 forced
-        "is_active": True
+        "role": "Admin",  # 🔒 forced
+        "is_active": True,
     }
 
     mongo.db.users.insert_one(admin_doc)
@@ -925,30 +938,34 @@ def create_admin():
     # -----------------------------
     # Logs
     # -----------------------------
-    mongo.db.logs.insert_one({
-        "action": "Admin Created",
-        "admin_id": user_id,
-        "by": "Manager"
-    })
+    mongo.db.logs.insert_one(
+        {"action": "Admin Created", "admin_id": user_id, "by": "Manager"}
+    )
 
-    return jsonify({
-        "status": "ok",
-        "message": "Admin created successfully",
-        "admin": {
-            "id": user_id,
-            "full_name": full_name,
-            "email": email,
-            "role": "Admin",
-            "is_active": True
-        }
-    }), 201
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "message": "Admin created successfully",
+                "admin": {
+                    "id": user_id,
+                    "full_name": full_name,
+                    "email": email,
+                    "role": "Admin",
+                    "is_active": True,
+                },
+            }
+        ),
+        201,
+    )
+
 
 # ==========================================
 # REMOVE ADMIN ASSIGNMENT (MANAGER ONLY)
 # ==========================================
-@manager_bp.route('/remove-admin-assignment', methods=['POST'])
+@manager_bp.route("/remove-admin-assignment", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def remove_admin_assignment():
     data = request.get_json(force=True, silent=True)
     if not data:
@@ -959,42 +976,40 @@ def remove_admin_assignment():
         return jsonify({"error": "admin_id is required"}), 422
 
     # Check admin exists
-    admin = mongo.db.users.find_one(
-        {"user_id": admin_id, "role": "Admin"}
-    )
+    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
         return jsonify({"error": "Invalid admin_id"}), 404
 
     # Remove assignment from all departments
     result = mongo.db.departments.update_many(
-        {"assigned_admin": admin_id},
-        {"$unset": {"assigned_admin": ""}}
+        {"assigned_admin": admin_id}, {"$unset": {"assigned_admin": ""}}
     )
 
     if result.matched_count == 0:
-        return jsonify({
-            "status": "ok",
-            "message": "Admin was not assigned to any department"
-        }), 200
+        return (
+            jsonify(
+                {"status": "ok", "message": "Admin was not assigned to any department"}
+            ),
+            200,
+        )
 
     # Logs
-    mongo.db.logs.insert_one({
-        "action": "Admin Assignment Removed",
-        "admin_id": admin_id,
-        "by": "Manager"
-    })
+    mongo.db.logs.insert_one(
+        {"action": "Admin Assignment Removed", "admin_id": admin_id, "by": "Manager"}
+    )
 
-    return jsonify({
-        "status": "ok",
-        "message": "Admin assignment removed successfully"
-    }), 200
+    return (
+        jsonify({"status": "ok", "message": "Admin assignment removed successfully"}),
+        200,
+    )
+
 
 # =================================
 # UPDATE ADMIN DETAILS
 # =================================
-@manager_bp.route('/update-admin', methods=['PUT'])
+@manager_bp.route("/update-admin", methods=["PUT"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def update_admin():
     data = request.get_json(force=True, silent=True)
     if not data:
@@ -1007,9 +1022,7 @@ def update_admin():
     if not admin_id:
         return jsonify({"error": "admin_id is required"}), 422
 
-    admin = mongo.db.users.find_one(
-        {"user_id": admin_id, "role": "Admin"}
-    )
+    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
         return jsonify({"error": "Admin not found"}), 404
 
@@ -1030,29 +1043,26 @@ def update_admin():
     if not update_fields:
         return jsonify({"error": "No valid fields to update"}), 400
 
-    mongo.db.users.update_one(
-        {"user_id": admin_id},
-        {"$set": update_fields}
+    mongo.db.users.update_one({"user_id": admin_id}, {"$set": update_fields})
+
+    mongo.db.logs.insert_one(
+        {
+            "action": "Admin Updated",
+            "admin_id": admin_id,
+            "updated_fields": list(update_fields.keys()),
+            "by": "Manager",
+        }
     )
 
-    mongo.db.logs.insert_one({
-        "action": "Admin Updated",
-        "admin_id": admin_id,
-        "updated_fields": list(update_fields.keys()),
-        "by": "Manager"
-    })
+    return jsonify({"status": "ok", "message": "Admin updated successfully"}), 200
 
-    return jsonify({
-        "status": "ok",
-        "message": "Admin updated successfully"
-    }), 200
 
 # =================================
 # ENABLE / DISABLE ADMIN
 # =================================
-@manager_bp.route('/toggle-admin-status', methods=['POST'])
+@manager_bp.route("/toggle-admin-status", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def toggle_admin_status():
     data = request.get_json(force=True, silent=True)
     if not data:
@@ -1062,36 +1072,39 @@ def toggle_admin_status():
     active = data.get("active")
 
     if admin_id is None or active is None:
-        return jsonify({
-            "error": "admin_id and active status required"
-        }), 422
+        return jsonify({"error": "admin_id and active status required"}), 422
 
-    admin = mongo.db.users.find_one(
-        {"user_id": admin_id, "role": "Admin"}
-    )
+    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
         return jsonify({"error": "Admin not found"}), 404
 
     mongo.db.users.update_one(
-        {"user_id": admin_id},
-        {"$set": {"is_active": bool(active)}}
+        {"user_id": admin_id}, {"$set": {"is_active": bool(active)}}
     )
 
-    mongo.db.logs.insert_one({
-        "action": "Admin Status Changed",
-        "admin_id": admin_id,
-        "new_status": bool(active),
-        "by": "Manager"
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Admin Status Changed",
+            "admin_id": admin_id,
+            "new_status": bool(active),
+            "by": "Manager",
+        }
+    )
 
-    return jsonify({
-        "status": "ok",
-        "message": f"Admin {'enabled' if active else 'disabled'} successfully"
-    }), 200
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "message": f"Admin {'enabled' if active else 'disabled'} successfully",
+            }
+        ),
+        200,
+    )
 
-@manager_bp.route('/change-admin-password', methods=['POST'])
+
+@manager_bp.route("/change-admin-password", methods=["POST"])
 @jwt_required()
-@role_required('Manager')
+@role_required("Manager")
 def change_admin_password():
     data = request.get_json()
     admin_id = data.get("admin_id")
@@ -1103,15 +1116,15 @@ def change_admin_password():
     hashed = bcrypt.generate_password_hash(password).decode("utf-8")
 
     mongo.db.users.update_one(
-        {"user_id": admin_id, "role": "Admin"},
-        {"$set": {"password": hashed}}
+        {"user_id": admin_id, "role": "Admin"}, {"$set": {"password": hashed}}
     )
 
     return jsonify({"status": "ok"}), 200
+
 
 def report_header():
     return {
         "system": "EduNexus",
         "generated_at": datetime.utcnow().strftime("%d %b %Y, %H:%M UTC"),
-        "generated_by": "Manager"
+        "generated_by": "Manager",
     }

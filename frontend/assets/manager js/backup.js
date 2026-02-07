@@ -1,26 +1,52 @@
+/* ===============================
+   backup.js (FINAL FIXED)
+   =============================== */
+
 const API_BASE = window.location.origin;
 
+/* ===============================
+   SAFE TOAST (NO RECURSION)
+   =============================== */
 function safeToast(msg, type = "info") {
-  if (typeof safeToast === "function") {
-    safeToast(msg, type);
+  if (window.showToast && typeof window.showToast === "function") {
+    window.showToast(msg, type);
   } else {
-    console.warn("Toast:", msg);
+    console.log(`[${type.toUpperCase()}] ${msg}`);
   }
 }
 
-
-/* BACKUP DOWNLOAD */
+/* ===============================
+   BACKUP DOWNLOAD (NO authFetch)
+   =============================== */
 async function downloadBackup(format) {
   const loader = document.getElementById("backupLoader");
 
   try {
-    // ⏳ show loader
     loader.classList.add("active");
 
-    const res = await authFetch(
+    const token = getAccessToken();
+    if (!token) {
+      safeToast("Please login again", "error");
+      window.location.href = "/index.html";
+      return;
+    }
+
+    const res = await fetch(
       `/manager/backup?format=${format}`,
-      { method: "GET" }
+      {
+        method: "GET",
+        headers: {
+          "Authorization": `Bearer ${token}`
+        }
+      }
     );
+
+    if (res.status === 401) {
+      safeToast("Session expired. Please login again.", "error");
+      clearAuth();
+      window.location.href = "/index.html";
+      return;
+    }
 
     if (!res.ok) {
       safeToast("Backup download failed", "error");
@@ -29,20 +55,11 @@ async function downloadBackup(format) {
 
     const blob = await res.blob();
 
-    // 📁 timestamped filename
     const now = new Date();
-    const date =
-      now.getFullYear() + "-" +
-      String(now.getMonth() + 1).padStart(2, "0") + "-" +
-      String(now.getDate()).padStart(2, "0");
+    const filename =
+      `backup_${now.toISOString().replace(/[:.]/g, "-")}.${format}`;
 
-    const time =
-      String(now.getHours()).padStart(2, "0") + "-" +
-      String(now.getMinutes()).padStart(2, "0");
-
-    const filename = `backup_${date}_${time}.${format}`;
-
-    const url = window.URL.createObjectURL(blob);
+    const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = filename;
@@ -50,23 +67,21 @@ async function downloadBackup(format) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-
-    window.URL.revokeObjectURL(url);
+    URL.revokeObjectURL(url);
 
     safeToast("Backup downloaded successfully", "success");
 
   } catch (err) {
     console.error(err);
     safeToast("Network error while downloading backup", "error");
-
   } finally {
-    // ⏳ hide loader
     loader.classList.remove("active");
   }
 }
 
-
-/* SCHEDULE */
+/* ===============================
+   SAVE BACKUP SCHEDULE
+   =============================== */
 async function saveBackupSchedule() {
   const frequency = document.getElementById("backupFrequency").value;
   const time = document.getElementById("backupTime").value;
@@ -76,7 +91,7 @@ async function saveBackupSchedule() {
     body: JSON.stringify({ frequency, time })
   });
 
-  if (res.ok) {
+  if (res && res.ok) {
     safeToast("Backup schedule saved", "success");
     loadSchedule();
   } else {
@@ -84,9 +99,12 @@ async function saveBackupSchedule() {
   }
 }
 
+/* ===============================
+   LOAD BACKUP SCHEDULE
+   =============================== */
 async function loadSchedule() {
   const res = await authFetch("/manager/backup/schedule");
-  if (!res.ok) return;
+  if (!res || !res.ok) return;
 
   const data = await res.json();
   if (!data.settings) return;
@@ -97,7 +115,9 @@ async function loadSchedule() {
     `Scheduled ${data.settings.frequency} at ${data.settings.time}`;
 }
 
-/* RESTORE MODAL */
+/* ===============================
+   RESTORE MODAL
+   =============================== */
 const modal = document.getElementById("restoreModal");
 const confirmInput = document.getElementById("restoreConfirmInput");
 const confirmBtn = document.getElementById("confirmRestoreBtn");
@@ -132,6 +152,8 @@ confirmBtn.addEventListener("click", async () => {
     body: formData
   });
 
+  if (!res) return;
+
   const data = await res.json();
 
   if (res.ok) {
@@ -142,11 +164,14 @@ confirmBtn.addEventListener("click", async () => {
   }
 });
 
+/* ===============================
+   PAGE INIT
+   =============================== */
 document.addEventListener("DOMContentLoaded", async () => {
-  loadProfile().catch(err => {
-    console.warn("Profile load skipped:", err.message);
-  });
-
-  await loadSchedule();
-  await loadProfile();
+  try {
+    await loadProfile();
+    await loadSchedule();
+  } catch (err) {
+    console.warn("Init skipped:", err);
+  }
 });

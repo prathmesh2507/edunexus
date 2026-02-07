@@ -6,10 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
   <!-- GLOBAL THEME -->
-  <link rel="stylesheet" href="../assets/css/theme.css" />
-  <link rel="stylesheet" href="../assets/css/departments.css" />
-  <link rel="stylesheet" href="../assets/css/backup.css" />
-  <link rel="stylesheet" href="../assets/css/settings.css" />
+  <link rel="stylesheet" href="../assets/css/manager css/theme.css" />
+  <link rel="stylesheet" href="../assets/css/manager css/departments.css" />
+  <link rel="stylesheet" href="../assets/css/manager css/backup.css" />
+  <link rel="stylesheet" href="../assets/css/manager css/settings.css" />
 
   <!-- FONTS -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
@@ -45,8 +45,10 @@
   <section class="card settings-card fade-in">
     <h3>Create Backup</h3>
     <p class="text-muted">
-      Export system data. <strong>JSON is required for restore.</strong>
-    </p>
+  PDF / Excel / Word exports are summaries.<br>
+  <strong>JSON contains full data and is required for restore.</strong>
+</p>
+
 
     <div class="action-row">
       <button class="btn-gold" onclick="downloadBackup('json')">JSON</button>
@@ -113,12 +115,13 @@
   </div>
 </div>
 <!-- BACKUP LOADER -->
-<div id="backupLoader" class="modal-overlay">
-  <div class="modal">
-    <h3>Preparing Backup</h3>
-    <p>Please wait while your backup is generated…</p>
+<div id="backupLoader" class="loader-overlay" style="display:none">
+  <div class="loader-box">
+    ⏳
+    <p>Preparing backup…</p>
   </div>
 </div>
+
 
 
   <!-- TOASTS -->
@@ -128,14 +131,14 @@
   window.API_BASE = "http://localhost:5000";
 </script>
   <!-- GLOBAL JS -->
-  <script src="../assets/js/auth.js"></script>
-  <script src="../assets/js/global.js"></script>
+  <script src="../assets/manager js//auth.js"></script>
+  <script src="../assets/manager js//global.js"></script>
   <script>
       loadManagerLayout();   <!-- 👈 THIS WAS MISSING -->
   </script>
 
   <!-- PAGE JS -->
-  <script src="../assets/js/backup.js"></script>
+  <script src="../assets/manager js//backup.js"></script>
 
 
   
