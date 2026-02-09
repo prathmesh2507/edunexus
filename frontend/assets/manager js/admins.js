@@ -110,6 +110,7 @@ document.addEventListener("click", (e) => {
     newAdminPassword.value = "";
   });
 });
+//gshdb
 
 // Submit password change
 changePasswordForm.addEventListener("submit", async (e) => {
