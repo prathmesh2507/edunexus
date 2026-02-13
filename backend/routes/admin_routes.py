@@ -173,9 +173,9 @@ def create_course():
     return jsonify({"status": "ok", "msg": "Course created", "course": course}), 201
 
 
-# -------------------------
+# -------------------------#
 # Assign Teacher to Course
-# -------------------------
+# -------------------------#
 @admin_bp.route("/assign-teacher", methods=["POST"])
 @jwt_required()
 @role_required("Admin")
