@@ -521,16 +521,40 @@ def backup_data():
 @jwt_required()
 @role_required("Manager")
 def restore_backup():
-    if "file" not in request.files:
+
+    file = request.files.get("file")
+    confirm_phrase = request.form.get("confirm_phrase")
+
+    if not confirm_phrase or confirm_phrase.strip() != "RESTORE_EDUNEXUS":
+        return jsonify({"error": "Invalid confirmation phrase"}), 400
+
+    if not file:
         return jsonify({"error": "Backup file required"}), 400
 
-    file = request.files["file"]
+    if not file.filename.endswith(".json"):
+        return jsonify({"error": "Only JSON allowed"}), 400
+
+    if file.content_length and file.content_length > 10 * 1024 * 1024:
+        return jsonify({"error": "File too large"}), 400
 
     try:
         backup = json.load(file)
-    except Exception:
-        return jsonify({"error": "Invalid backup file"}), 400
+    except:
+        return jsonify({"error": "Invalid JSON file"}), 400
 
+    required_keys = {"users", "departments", "years_sems", "logs"}
+    if not required_keys.issubset(set(backup.keys())):
+        return jsonify({"error": "Invalid backup structure"}), 400
+
+    # 🔥 Auto safety backup
+    safety_backup = generate_backup()
+    mongo.db.safety_backups.insert_one({
+        "data": safety_backup,
+        "created_at": datetime.utcnow(),
+        "created_by": get_jwt_identity()
+    })
+
+    # 🔥 Perform restore
     collections = ["users", "departments", "years_sems", "logs"]
 
     for col in collections:
@@ -538,16 +562,21 @@ def restore_backup():
         if col in backup:
             mongo.db[col].insert_many(backup[col])
 
-    mongo.db.logs.insert_one(
-        {
-            "action": "System restored from backup",
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return jsonify({"status": "ok", "message": "System restored successfully"}), 200
-
+    mongo.db.logs.insert_one({
+        "action": "System restored from backup",
+        "performed_by": get_jwt_identity(),
+        "timestamp": datetime.utcnow(),
+        "level": "critical"
+    })
+    
+    print("CONFIRM RECEIVED:", confirm_phrase)
+    
+    return jsonify({
+        "status": "ok",
+        "message": "System restored successfully"
+    }), 200
+    
+    
 
 # ------------------------------
 #  SET BACKUP SCHEDULE

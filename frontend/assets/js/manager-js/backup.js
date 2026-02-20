@@ -133,34 +133,46 @@ function closeRestoreModal() {
 }
 
 confirmInput.addEventListener("input", () => {
-  confirmBtn.disabled = confirmInput.value !== "RESTORE";
+  confirmBtn.disabled = confirmInput.value !== "RESTORE_EDUNEXUS";
 });
 
 confirmBtn.addEventListener("click", async () => {
   const fileInput = document.getElementById("restoreFile");
+  const confirmValue = confirmInput.value.trim();
+
+  console.log("Typed phrase:", confirmValue);
 
   if (!fileInput.files.length) {
     safeToast("Select a JSON backup file", "error");
     return;
   }
 
+  const selectedFile = fileInput.files[0];
+
   const formData = new FormData();
-  formData.append("file", fileInput.files[0]);
+  formData.append("file", selectedFile);
+  formData.append("confirm_phrase", confirmValue);
 
-  const res = await authFetch("/manager/restore-backup", {
-    method: "POST",
-    body: formData
-  });
+  try {
+    const res = await authFetch("/manager/restore-backup", {
+      method: "POST",
+      body: formData
+    });
 
-  if (!res) return;
+    if (!res) return;
 
-  const data = await res.json();
+    const data = await res.json();
 
-  if (res.ok) {
-    safeToast("System restored successfully", "success");
-    closeRestoreModal();
-  } else {
-    safeToast(data.error || "Restore failed", "error");
+    if (res.ok) {
+      safeToast("System restored successfully", "success");
+      closeRestoreModal();
+    } else {
+      safeToast(data.error || "Restore failed", "error");
+    }
+
+  } catch (err) {
+    console.error(err);
+    safeToast("Network error during restore", "error");
   }
 });
 
