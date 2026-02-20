@@ -58,14 +58,14 @@ loginBtn?.addEventListener("click", async () => {
 
     const role = (user.role || "").toLowerCase();
     const redirectMap = {
-      admin: "/admin/dashboard.html",
+      admin: "/admin/index.html",
       teacher: "/teacher/dashboard.html",
       manager: "/manager/index.html",
       student: "/student/dashboard.html",
     };
 
     setTimeout(() => {
-      window.location.href = redirectMap[role] || "/dashboard.html";
+      window.location.href = redirectMap[role] || "/index.html";
     }, 800);
 
   } catch (err) {

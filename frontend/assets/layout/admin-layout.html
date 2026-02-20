@@ -1,0 +1,142 @@
+<!-- ===========================
+     ADMIN LAYOUT SHELL
+=========================== -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Panel | EduNexus</title>
+
+  <!-- GLOBAL THEME -->
+  <link rel="stylesheet" href="/assets/css/manager/theme.css">
+
+  <!-- ADMIN PAGE CSS -->
+  <link rel="stylesheet" href="/assets/css/admin/admin.css">
+</head>
+
+<body>
+
+<!-- HEADER -->
+<div class="header-strip">
+  <div class="header-title">
+    <h1 class="gold-text" id="pageTitle">Admin Dashboard</h1>
+    <p id="pageDescription">Department Control Panel</p>
+  </div>
+
+  <div class="header-right">
+    <div class="profile-chip">
+      <div class="profile-avatar">A</div>
+      <div class="profile-info">
+        <span id="profileName">Admin</span>
+        <span>Department Admin</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SIDEBAR -->
+<button class="hamburger" id="hamburgerBtn"></button>
+
+<aside class="sidebar" id="sidebar">
+  <nav>
+    <ul class="sidebar-nav">
+
+      <li>
+        <a href="index.html" class="sidebar-link active">
+          <i class="ph ph-gauge icon"></i>
+          <span class="label">Dashboard</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="students.html" class="sidebar-link">
+          <i class="ph ph-student icon"></i>
+          <span class="label">Students</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="teachers.html" class="sidebar-link">
+          <i class="ph ph-chalkboard-teacher icon"></i>
+          <span class="label">Teachers</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="courses.html" class="sidebar-link">
+          <i class="ph ph-book icon"></i>
+          <span class="label">Courses</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="years.html" class="sidebar-link">
+          <i class="ph ph-calendar icon"></i>
+          <span class="label">Years / Sem</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="assignments.html" class="sidebar-link">
+          <i class="ph ph-link icon"></i>
+          <span class="label">Assignments</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="requests.html" class="sidebar-link">
+          <i class="ph ph-check-circle icon"></i>
+          <span class="label">Update Requests</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="reports.html" class="sidebar-link">
+          <i class="ph ph-chart-bar icon"></i>
+          <span class="label">Reports</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="messages.html" class="sidebar-link">
+          <i class="ph ph-chat-circle icon"></i>
+          <span class="label">Messages</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="profile.html" class="sidebar-link">
+          <i class="ph ph-user icon"></i>
+          <span class="label">Profile</span>
+        </a>
+      </li>
+
+      <li>
+        <a href="#" id="logoutBtn" class="sidebar-link">
+          <i class="ph ph-sign-out icon"></i>
+          <span class="label">Logout</span>
+        </a>
+      </li>
+
+    </ul>
+  </nav>
+</aside>
+
+<!-- MAIN CONTENT AREA -->
+<main class="main-content" id="mainContent">
+  <!-- Page specific content will go here -->
+</main>
+
+<!-- TOAST CONTAINER -->
+<div id="toastContainer"></div>
+
+<!-- GLOBAL JS -->
+<script src="/assets/js/login-js/auth.js"></script>
+<script src="/assets/js/manager/global.js"></script>
+<script src="/assets/js/manager/toast.js"></script>
+
+<!-- ADMIN JS -->
+<script src="/assets/js/admin/admin.js"></script>
+
+</body>
+</html>

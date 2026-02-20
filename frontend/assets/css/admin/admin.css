@@ -1,0 +1,13 @@
+/* Admin specific styles */
+
+.main-content {
+  padding: 30px;
+}
+
+.admin-card {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  padding: 20px;
+  border-radius: 20px;
+  box-shadow: var(--shadow-soft);
+}
