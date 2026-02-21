@@ -208,8 +208,11 @@ function applyPageHeader() {
   }
 }
 
-async function loadManagerLayout() {
-  const res = await fetch("../assets/layout/manager-layout.html");
+
+
+async function loadAdminLayout(){
+
+  const res = await fetch("/assets/layout/admin-layout.html");
   const html = await res.text();
 
   document.body.insertAdjacentHTML("afterbegin", html);

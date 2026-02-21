@@ -1,22 +1,185 @@
-document.addEventListener("DOMContentLoaded", async () => {
+let attendanceChart;
+let entityChart;
+
+function getThemeColors() {
+  const styles = getComputedStyle(document.documentElement);
+
+  return {
+    text: styles.getPropertyValue("--text"),
+    muted: styles.getPropertyValue("--text-muted"),
+    border: styles.getPropertyValue("--border-subtle"),
+  };
+}
+
+async function loadDashboard() {
+
   try {
-    await loadProfile(); // from global.js
-  } catch (err) {
-    console.warn("Profile load skipped", err);
-  }
-});
 
-document.addEventListener("DOMContentLoaded", () => {
-  console.log("Hamburger:", document.getElementById("hamburgerBtn"));
-  console.log("ThemeSwitch:", document.getElementById("themeSwitch"));
-});
+    const res = await authFetch(`${API}/admin/dashboard`);
 
-document.addEventListener("DOMContentLoaded", async () => {
-  if (window.AppLayout) {
-    AppLayout.initLayout();
+    if (!res.ok) throw new Error();
+
+    const data = await res.json();
+
+    renderStats(data.stats);
+    renderYears(data.stats.years_sems);
+
+    renderCharts(data.stats);
+
+  } catch {
+
+    showToast("Failed to load dashboard", "error");
+
   }
 
-  if (typeof loadProfile === "function") {
-    await loadProfile();
-  }
-});
+}
+
+function renderStats(stats) {
+
+  const grid = document.getElementById("statsGrid");
+
+  grid.innerHTML = `
+
+  <div class="card stat-card">
+    <div class="stat-label">Students</div>
+    <div class="stat-value">${stats.total_students}</div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-label">Teachers</div>
+    <div class="stat-value">${stats.total_teachers}</div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-label">Courses</div>
+    <div class="stat-value">${stats.total_courses}</div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-label">Pending Requests</div>
+    <div class="stat-value">${stats.pending_requests}</div>
+  </div>
+
+  <div class="card stat-card">
+    <div class="stat-label">Attendance Avg</div>
+    <div class="stat-value">${stats.attendance_avg ?? "--"}%</div>
+  </div>
+
+  `;
+}
+
+function renderYears(years) {
+
+  const table = document.getElementById("yearsTable");
+
+  table.innerHTML = "";
+
+  years.forEach(y => {
+
+    table.innerHTML += `
+
+      <tr>
+        <td>${y.name}</td>
+        <td>${y.type}</td>
+        <td>${y.start_month}</td>
+        <td>${y.end_month}</td>
+      </tr>
+
+    `;
+
+  });
+
+}
+
+function renderCharts(stats) {
+
+  const theme = getThemeColors();
+
+  if(attendanceChart) attendanceChart.destroy();
+
+  attendanceChart = new Chart(
+
+    document.getElementById("attendanceChart"),
+
+    {
+      type:"doughnut",
+
+      data:{
+        labels:["Attendance","Remaining"],
+
+        datasets:[{
+
+          data:[
+            stats.attendance_avg ?? 0,
+            100 - (stats.attendance_avg ?? 0)
+          ],
+
+          backgroundColor:["#d8b877","#2c2c2c"]
+
+        }]
+      },
+
+      options:{
+        plugins:{
+          legend:{labels:{color:theme.text}}
+        }
+      }
+
+    }
+
+  );
+
+  if(entityChart) entityChart.destroy();
+
+  entityChart = new Chart(
+
+    document.getElementById("entityChart"),
+
+    {
+      type:"bar",
+
+      data:{
+        labels:["Students","Teachers","Courses"],
+
+        datasets:[{
+
+          data:[
+            stats.total_students,
+            stats.total_teachers,
+            stats.total_courses
+          ],
+
+          backgroundColor:"#d8b877"
+
+        }]
+      },
+
+      options:{
+        plugins:{
+          legend:{display:false}
+        },
+        scales:{
+          x:{ticks:{color:theme.text}},
+          y:{ticks:{color:theme.text}}
+        }
+      }
+
+    }
+
+  );
+
+}
+
+async function init() {
+
+  AppLayout.initLayout({
+    onThemeChange: renderCharts
+  });
+
+  await loadProfile();
+
+  await loadDashboard();
+
+}
+
+document.addEventListener("DOMContentLoaded", init);

@@ -7,8 +7,11 @@
   <meta charset="UTF-8">
   <title>Admin Panel | EduNexus</title>
 
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/phosphor-icons"></script>
+
   <!-- GLOBAL THEME -->
-  <link rel="stylesheet" href="/assets/css/manager/theme.css">
+  <link rel="stylesheet" href="/assets/css/admin/theme.css">
 
   <!-- ADMIN PAGE CSS -->
   <link rel="stylesheet" href="/assets/css/admin/admin.css">
@@ -35,7 +38,9 @@
 </div>
 
 <!-- SIDEBAR -->
-<button class="hamburger" id="hamburgerBtn"></button>
+<button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
+  <span></span>
+</button>
 
 <aside class="sidebar" id="sidebar">
   <nav>
@@ -120,20 +125,34 @@
 
     </ul>
   </nav>
+  <div class="sidebar-footer">
+
+  <div class="sidebar-theme-switch">
+    <span class="icon moon">🌙</span>
+
+    <div id="themeSwitch" class="switch-track">
+      <div class="switch-thumb"></div>
+    </div>
+
+    <span class="icon sun">☀️</span>
+  </div>
+
+  <!-- MINI ICON (collapsed mode) -->
+  <div id="miniThemeBtn" class="sidebar-mini-theme-btn">
+    🌙
+  </div>
+
+</div>
 </aside>
 
-<!-- MAIN CONTENT AREA -->
-<main class="main-content" id="mainContent">
-  <!-- Page specific content will go here -->
-</main>
 
 <!-- TOAST CONTAINER -->
 <div id="toastContainer"></div>
 
 <!-- GLOBAL JS -->
 <script src="/assets/js/login-js/auth.js"></script>
-<script src="/assets/js/manager/global.js"></script>
-<script src="/assets/js/manager/toast.js"></script>
+<script src="/assets/js/admin/global.js"></script>
+<script src="/assets/js/admin/toast.js"></script>
 
 <!-- ADMIN JS -->
 <script src="/assets/js/admin/admin.js"></script>

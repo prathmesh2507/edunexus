@@ -128,6 +128,11 @@ def assign_admin():
     mongo.db.departments.update_one(
         {"department_key": department_key}, {"$set": {"assigned_admin": admin_id}}
     )
+    
+    mongo.db.users.update_one(
+    {"user_id": admin_id},
+    {"$set": {"department_key": department_key}}
+)
 
     mongo.db.logs.insert_one(
         {

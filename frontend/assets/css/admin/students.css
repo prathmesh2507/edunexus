@@ -1,0 +1,138 @@
+/* HERO */
+
+.students-hero {
+
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 20px;
+
+}
+
+.hero-pill {
+
+font-size: 12px;
+padding: 4px 10px;
+border-radius: 999px;
+border: 1px solid var(--gold-soft);
+color: var(--text-muted);
+
+}
+
+
+/* TOOLBAR */
+
+.students-toolbar {
+
+display: flex;
+justify-content: space-between;
+align-items: center;
+
+}
+
+.search-box {
+
+display: flex;
+align-items: center;
+gap: 8px;
+
+background: var(--card-bg);
+
+padding: 6px 12px;
+
+border-radius: 999px;
+
+border: 1px solid var(--border-subtle);
+
+}
+
+.search-box input {
+
+background: transparent;
+border: none;
+outline: none;
+color: var(--text);
+
+}
+
+
+/* TABLE */
+
+.students-table {
+
+width: 100%;
+border-collapse: collapse;
+
+}
+
+.students-table th {
+
+font-size: 12px;
+
+color: var(--text-muted);
+
+padding: 10px;
+
+text-align: left;
+
+border-bottom: 1px solid var(--border-subtle);
+
+}
+
+.students-table td {
+
+padding: 12px;
+
+border-bottom: 1px solid var(--border-subtle);
+
+}
+
+
+/* STATUS BADGE */
+
+.status-active {
+
+color: #22c55e;
+
+}
+
+.status-inactive {
+
+color: #ef4444;
+
+}
+
+
+/* EMPTY STATE */
+
+.empty-state {
+
+text-align: center;
+
+padding: 40px;
+
+color: var(--text-muted);
+
+}
+
+
+/* RESPONSIVE */
+
+@media(max-width:768px){
+
+.students-toolbar {
+
+flex-direction: column;
+gap: 12px;
+
+}
+
+}
+
+.students-table-card {
+    overflow-x: auto;
+}
+
+.students-table {
+    min-width: 900px;
+}

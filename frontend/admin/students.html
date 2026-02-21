@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Students Management | EduNexus</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="/assets/css/admin/theme.css">
+<link rel="stylesheet" href="/assets/css/admin/admin.css">
+<link rel="stylesheet" href="/assets/css/admin/students.css">
+
+<script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body>
+
+<!-- Layout injected -->
+<div id="layout-root"></div>
+
+<!-- PAGE CONTENT -->
+<main class="main-content">
+
+<!-- HERO -->
+<div class="students-hero card">
+
+<div class="hero-left">
+
+<div class="hero-pill">
+Students • Management
+</div>
+
+<h2>Manage Students</h2>
+
+<p>
+Add, promote, activate/deactivate, and manage students across all years.
+</p>
+
+</div>
+
+<div class="hero-actions">
+
+<button id="btnAddStudent" class="btn-gold">
+<i class="ph ph-user-plus"></i>
+Add Student
+</button>
+
+</div>
+
+</div>
+
+
+<!-- TOOLBAR -->
+<div class="students-toolbar card">
+
+<div class="toolbar-left">
+
+<div class="search-box">
+<i class="ph ph-magnifying-glass"></i>
+<input id="studentSearch" placeholder="Search students...">
+</div>
+
+<select id="yearFilter" class="filter-select">
+<option value="all">All Years</option>
+<option value="1">1st Year</option>
+<option value="2">2nd Year</option>
+<option value="3">3rd Year</option>
+<option value="4">4th Year</option>
+</select>
+
+</div>
+
+<div class="toolbar-right">
+
+<span class="counter-label">
+<span id="studentCount">0</span> Students
+</span>
+
+<button id="btnPromote" class="btn-soft">
+<i class="ph ph-arrow-up"></i>
+Promote Selected
+</button>
+
+</div>
+
+</div>
+
+
+<!-- TABLE -->
+<div class="students-table-card card">
+
+<div class="table-scroll">
+
+<table class="students-table" id="studentsTable">
+
+<thead>
+<tr>
+
+<th>
+<input type="checkbox" id="selectAll">
+</th>
+
+<th>Student ID</th>
+
+<th>Name</th>
+
+<th>Email</th>
+
+<th>Year</th>
+
+<th>Status</th>
+
+<th>Actions</th>
+
+</tr>
+</thead>
+
+<tbody>
+
+<tr>
+<td colspan="7" class="empty-state">
+No students found
+</td>
+</tr>
+
+</tbody>
+
+</table>
+
+</div>
+
+</div>
+
+</main>
+
+
+<!-- ADD STUDENT MODAL -->
+<div id="addStudentModal" class="modal-backdrop">
+
+<div class="modal-card">
+
+<div class="modal-header">
+
+<h3>Add Student</h3>
+
+<button class="modal-close" data-close-modal="addStudentModal">
+×
+</button>
+
+</div>
+
+<form id="addStudentForm" class="modal-form">
+
+<div class="form-row">
+
+<div class="form-group">
+<label>Name</label>
+<input id="studentName" required>
+</div>
+
+<div class="form-group">
+<label>Email</label>
+<input id="studentEmail" required>
+</div>
+
+</div>
+
+<div class="form-group">
+<label>Year</label>
+
+<select id="studentYear" required>
+<option value="1">1st Year</option>
+<option value="2">2nd Year</option>
+<option value="3">3rd Year</option>
+<option value="4">4th Year</option>
+</select>
+
+</div>
+
+<div class="form-actions">
+
+<button type="button"
+class="btn-soft"
+data-close-modal="addStudentModal">
+Cancel
+</button>
+
+<button type="submit" class="btn-gold">
+Create Student
+</button>
+
+</div>
+
+</form>
+
+</div>
+
+</div>
+
+
+<!-- TOAST -->
+<div id="toastContainer"></div>
+
+<script>
+const API = "http://127.0.0.1:5000";
+</script>
+
+<script src="/assets/js/admin/global.js"></script>
+<script src="/assets/js/admin/toast.js"></script>
+<script src="/assets/js/admin/students.js"></script>
+
+<script>
+loadAdminLayout();
+</script>
+
+</body>
+</html>
