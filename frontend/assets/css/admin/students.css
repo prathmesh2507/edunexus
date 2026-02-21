@@ -1,138 +1,86 @@
-/* HERO */
-
-.students-hero {
-
-display: flex;
-justify-content: space-between;
-align-items: center;
-gap: 20px;
-
+.section-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
 }
 
-.hero-pill {
-
-font-size: 12px;
-padding: 4px 10px;
-border-radius: 999px;
-border: 1px solid var(--gold-soft);
-color: var(--text-muted);
-
+.dept-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(212,175,55,0.15);
+  border: 1px solid rgba(212,175,55,0.35);
+  font-size: 0.75rem;
+  margin-bottom: 8px;
 }
 
+.section-hero h2 {
+  font-size: 1.6rem;
+  margin-bottom: 6px;
+}
 
-/* TOOLBAR */
+.section-hero p {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
 
 .students-toolbar {
-
-display: flex;
-justify-content: space-between;
-align-items: center;
-
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
 }
 
-.search-box {
-
-display: flex;
-align-items: center;
-gap: 8px;
-
-background: var(--card-bg);
-
-padding: 6px 12px;
-
-border-radius: 999px;
-
-border: 1px solid var(--border-subtle);
-
+.toolbar-left,
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
 }
 
-.search-box input {
-
-background: transparent;
-border: none;
-outline: none;
-color: var(--text);
-
+.filter-select {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(20,20,20,0.8);
+  border: 1px solid var(--border-subtle);
+  color: var(--text);
 }
 
-
-/* TABLE */
-
-.students-table {
-
-width: 100%;
-border-collapse: collapse;
-
+.students-table tbody tr {
+  transition: 0.2s ease;
 }
 
-.students-table th {
-
-font-size: 12px;
-
-color: var(--text-muted);
-
-padding: 10px;
-
-text-align: left;
-
-border-bottom: 1px solid var(--border-subtle);
-
-}
-
-.students-table td {
-
-padding: 12px;
-
-border-bottom: 1px solid var(--border-subtle);
-
-}
-
-
-/* STATUS BADGE */
-
-.status-active {
-
-color: #22c55e;
-
-}
-
-.status-inactive {
-
-color: #ef4444;
-
-}
-
-
-/* EMPTY STATE */
-
-.empty-state {
-
-text-align: center;
-
-padding: 40px;
-
-color: var(--text-muted);
-
-}
-
-
-/* RESPONSIVE */
-
-@media(max-width:768px){
-
-.students-toolbar {
-
-flex-direction: column;
-gap: 12px;
-
-}
-
+.students-table tbody tr:hover {
+  background: rgba(212,175,55,0.05);
 }
 
 .students-table-card {
-    overflow-x: auto;
+  border: 1px solid rgba(212,175,55,0.2);
 }
 
-.students-table {
-    min-width: 900px;
+@media (max-width: 900px) {
+
+  .section-hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .students-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .toolbar-left,
+  .toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
 }

@@ -21,116 +21,108 @@
 <!-- PAGE CONTENT -->
 <main class="main-content">
 
+<div class="page-stack">
+
+
 <!-- HERO -->
-<div class="students-hero card">
+<div class="card section-hero fade-in">
 
-<div class="hero-left">
+  <div class="hero-left">
+    <div class="dept-pill">Students • Management</div>
+    <h2>Manage Students</h2>
+    <p>
+      Organize all students, promotions, and academic progress in one place.
+    </p>
+  </div>
 
-<div class="hero-pill">
-Students • Management
-</div>
-
-<h2>Manage Students</h2>
-
-<p>
-Add, promote, activate/deactivate, and manage students across all years.
-</p>
-
-</div>
-
-<div class="hero-actions">
-
-<button id="btnAddStudent" class="btn-gold">
-<i class="ph ph-user-plus"></i>
-Add Student
-</button>
-
-</div>
+  <div class="hero-actions">
+    <button id="btnAddStudent" class="btn-gold">
+      <i class="ph ph-user-plus"></i>
+      <span>Add Student</span>
+    </button>
+  </div>
 
 </div>
 
 
-<!-- TOOLBAR -->
-<div class="students-toolbar card">
+<div class="card students-toolbar fade-in">
 
-<div class="toolbar-left">
+  <div class="toolbar-left">
 
-<div class="search-box">
-<i class="ph ph-magnifying-glass"></i>
-<input id="studentSearch" placeholder="Search students...">
-</div>
+    <div class="search-container">
+      <input id="studentSearch"
+             class="search-input"
+             placeholder="Search students..." />
+    </div>
 
-<select id="yearFilter" class="filter-select">
-<option value="all">All Years</option>
-<option value="1">1st Year</option>
-<option value="2">2nd Year</option>
-<option value="3">3rd Year</option>
-<option value="4">4th Year</option>
-</select>
+    <div class="filter-group">
+      <label class="filter-label">Year</label>
+      <select id="yearFilter" class="filter-select">
+        <option value="all">All</option>
+        <option value="1">1st Year</option>
+        <option value="2">2nd Year</option>
+        <option value="3">3rd Year</option>
+        <option value="4">4th Year</option>
+      </select>
+    </div>
 
-</div>
+  </div>
 
-<div class="toolbar-right">
+  <div class="toolbar-right">
 
-<span class="counter-label">
-<span id="studentCount">0</span> Students
-</span>
+    <span class="counter-label">
+      <span id="studentCount">0</span> Students
+    </span>
 
-<button id="btnPromote" class="btn-soft">
-<i class="ph ph-arrow-up"></i>
-Promote Selected
-</button>
+    <button id="btnPromote" class="btn-soft">
+      <i class="ph ph-arrow-up"></i>
+      Promote Selected
+    </button>
 
-</div>
-
-</div>
-
-
-<!-- TABLE -->
-<div class="students-table-card card">
-
-<div class="table-scroll">
-
-<table class="students-table" id="studentsTable">
-
-<thead>
-<tr>
-
-<th>
-<input type="checkbox" id="selectAll">
-</th>
-
-<th>Student ID</th>
-
-<th>Name</th>
-
-<th>Email</th>
-
-<th>Year</th>
-
-<th>Status</th>
-
-<th>Actions</th>
-
-</tr>
-</thead>
-
-<tbody>
-
-<tr>
-<td colspan="7" class="empty-state">
-No students found
-</td>
-</tr>
-
-</tbody>
-
-</table>
+  </div>
 
 </div>
 
-</div>
 
+<div class="card students-table-card fade-in">
+
+  <div class="section-header">
+    <h2 class="section-title">Students</h2>
+  </div>
+
+  <div class="table-wrapper">
+    <div class="table-inner-scroll">
+      <table class="table students-table" id="studentsTable">
+
+        <thead>
+          <tr>
+            <th style="width:40px;">
+              <input type="checkbox" id="selectAll">
+            </th>
+            <th>Student ID</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Year</th>
+            <th>Status</th>
+            <th style="width:160px;">Actions</th>
+          </tr>
+        </thead>
+
+        <tbody>
+          <tr>
+            <td colspan="7" class="empty-state">
+              No students found
+            </td>
+          </tr>
+        </tbody>
+
+      </table>
+
+    </div>
+  </div>
+
+</div>
+</div>
 </main>
 
 
