@@ -6,7 +6,7 @@ async function loadStudents(){
 
 try{
 
-const res = await authFetch(`${ADMIN_API}/dashboard`);
+const res = await authFetch(`${ADMIN_API}/students`);
 
 const data = await res.json();
 
@@ -33,37 +33,31 @@ students.forEach(student=>{
 
 const tr = document.createElement("tr");
 
-tr.innerHTML=`
+tr.innerHTML = `
 
 <td>
-<input type="checkbox" data-id="${student.student_id}">
+<input type="checkbox" data-id="${student.user_id}">
 </td>
 
-<td>${student.student_id}</td>
+<td>${student.user_id}</td>
 
-<td>${student.name}</td>
+<td>${student.full_name}</td>
 
 <td>${student.email}</td>
 
-<td>${student.year}</td>
+<td>${student.year_sem_name || "-"}</td>
 
 <td>
-<span class="${student.active?'status-active':'status-inactive'}">
-${student.active?'Active':'Inactive'}
+<span class="${student.is_active?'status-active':'status-inactive'}">
+${student.is_active?'Active':'Inactive'}
 </span>
 </td>
 
 <td>
-
-<button class="btn-soft">
-Edit
-</button>
-
 <button class="pill-btn toggle-btn"
-data-id="${student.student_id}">
-${student.active?'Deactivate':'Activate'}
+data-id="${student.user_id}">
+${student.is_active?'Deactivate':'Activate'}
 </button>
-
 </td>
 
 `;
@@ -72,7 +66,7 @@ tbody.appendChild(tr);
 
 });
 
-document.getElementById("studentCount").innerText=students.length;
+document.getElementById("studentCount").innerText = students.length;
 
 }
 
@@ -107,7 +101,7 @@ document.querySelectorAll('input[data-id]')
 /* CREATE STUDENT */
 
 document.getElementById("addStudentForm")
-.addEventListener("submit",async(e)=>{
+.addEventListener("submit", async(e)=>{
 
 e.preventDefault();
 
@@ -116,22 +110,20 @@ const email = studentEmail.value;
 const year = studentYear.value;
 
 await authFetch(`${ADMIN_API}/create-student`,{
-
 method:"POST",
-
-headers:{
-"Content-Type":"application/json"
-},
-
+headers:{ "Content-Type":"application/json" },
 body:JSON.stringify({
-name,
-email,
-year
+full_name:name,
+email:email,
+password:"changeme123",
+year_sem_name:year
 })
-
 });
 
 showToast("Student created");
+
+addStudentModal.classList.remove("open"); // FIX
+addStudentForm.reset(); // FIX
 
 loadStudents();
 
@@ -163,5 +155,30 @@ loadStudents();
 document.addEventListener("DOMContentLoaded",()=>{
 
 loadStudents();
+
+});
+
+// OPEN ADD STUDENT MODAL
+const addStudentModal = document.getElementById("addStudentModal");
+const addStudentForm = document.getElementById("addStudentForm");
+
+document.getElementById("btnAddStudent")
+.addEventListener("click", () => {
+
+    addStudentModal.classList.add("open");
+
+});
+
+
+document.querySelectorAll("[data-close-modal]")
+.forEach(btn => {
+
+    btn.addEventListener("click", () => {
+
+        addStudentModal.classList.remove("open");
+
+        addStudentForm.reset(); // IMPORTANT FIX
+
+    });
 
 });

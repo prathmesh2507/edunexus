@@ -519,5 +519,60 @@ def messages_inbox():
     messages = list(mongo.db.messages.find({"to_user_id": admin_user_id}, {"_id": 0}).sort("sent_at", -1).limit(50))
     return jsonify({"count": len(messages), "messages": messages}), 200
 
+@admin_bp.route("/students", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def list_students():
 
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
 
+    dept_key = get_admin_department_key(admin_user_id)
+
+    students = list(
+        mongo.db.users.find(
+            {
+                "role": "Student",
+                "department_key": dept_key
+            },
+            {
+                "_id": 0,
+                "user_id": 1,
+                "full_name": 1,
+                "email": 1,
+                "year_sem_name": 1,
+                "is_active": 1
+            }
+        )
+    )
+
+    return jsonify({
+        "status": "ok",
+        "students": students
+    }), 200
+
+@admin_bp.route("/toggle-student", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def toggle_student():
+
+    data = request.get_json()
+
+    user_id = data.get("student_id")
+
+    student = mongo.db.users.find_one({"user_id": user_id})
+
+    if not student:
+        return jsonify({"msg": "Student not found"}), 404
+
+    new_status = not student.get("is_active", True)
+
+    mongo.db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"is_active": new_status}}
+    )
+
+    return jsonify({
+        "status": "ok",
+        "is_active": new_status
+    })

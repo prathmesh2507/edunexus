@@ -84,3 +84,14 @@
   flex-direction: column;
   gap: 24px;
 }
+
+.modal{
+pointer-events:none;
+opacity:0;
+transition:0.2s;
+}
+
+.modal.active{
+pointer-events:auto;
+opacity:1;
+}
