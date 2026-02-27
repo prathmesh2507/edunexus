@@ -190,7 +190,8 @@ async function loadProfile() {
       avatarEl.textContent = user.full_name?.[0]?.toUpperCase() || "M";
     }
   } catch (err) {
-    clearAuth();
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
     window.location.href = "/index.html";
   }
 }
@@ -225,12 +226,16 @@ document.addEventListener("click", (e) => {
 
 async function authFetch(url, options = {}) {
 
-  options.credentials = "include";
+  const token = localStorage.getItem("ed_access");
 
   options.headers = {
     "Content-Type": "application/json",
-    ...(options.headers || {})
+    ...(options.headers || {}),
   };
+
+  if (token) {
+    options.headers["Authorization"] = `Bearer ${token}`;
+  }
 
   return fetch(url, options);
 }
@@ -251,6 +256,7 @@ async function loadAdminLayout(){
 }
 
 function clearAuth() {
-  localStorage.removeItem("token");
-  sessionStorage.clear();
+  localStorage.removeItem("ed_access");
+  localStorage.removeItem("ed_refresh");
+  localStorage.removeItem("ed_user");
 }

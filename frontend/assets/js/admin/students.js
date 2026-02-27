@@ -20,7 +20,7 @@ async function loadStudents() {
 
     try {
 
-        const res = await authFetch("/admin/students");
+        const res = await authFetch(`${API}/admin/students`);
 
         if (!res.ok)
             throw new Error("Failed to fetch students");
@@ -126,7 +126,7 @@ document.getElementById("addStudentForm")
         const year =
             document.getElementById("studentYear").value;
 
-        const res = await authFetch("/admin/create-student", {
+        const res = await authFetch(`${API}/admin/create-student`, {
 
             method: "POST",
 
@@ -169,7 +169,7 @@ async function toggleStudent(id) {
 
     try {
 
-        await authFetch("/admin/toggle-student", {
+        await authFetch(`${API}/admin/toggle-student`, {
 
             method: "PUT",
 
@@ -199,10 +199,24 @@ async function toggleStudent(id) {
 
 function initEvents() {
 
-    document
-        .getElementById("btnAddStudent")
-        ?.addEventListener("click", () => {
+  const btn = document.getElementById("btnAddStudent");
 
-            openModal("addStudentModal");
-        });
+  if (!btn) {
+    console.warn("Add Student button not found");
+    return;
+  }
+
+  // remove old listeners (safety)
+  btn.replaceWith(btn.cloneNode(true));
+
+  const newBtn = document.getElementById("btnAddStudent");
+
+  newBtn.addEventListener("click", () => {
+
+    console.log("Add Student clicked"); // debug
+
+    openModal("addStudentModal");
+
+  });
+
 }

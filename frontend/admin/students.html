@@ -219,9 +219,12 @@
     <script>
       document.addEventListener("DOMContentLoaded", async () => {
         await loadAdminLayout();
+
         await loadProfile();
 
-        initStudentsPage();
+        setTimeout(() => {
+          initStudentsPage();
+        }, 50);
       });
     </script>
   </body>

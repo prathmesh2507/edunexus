@@ -95,3 +95,51 @@ transition:0.2s;
 pointer-events:auto;
 opacity:1;
 }
+
+/* Modal base */
+.modal-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+
+  display: none; /* hidden by default */
+
+  justify-content: center;
+  align-items: center;
+
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+
+  z-index: 9999;
+}
+
+/* Modal visible */
+.modal-backdrop.active {
+  display: flex;
+}
+
+/* Modal card */
+.modal-card {
+  background: #111;
+  border-radius: 12px;
+  padding: 20px;
+  width: 400px;
+  max-width: 90%;
+
+  border: 1px solid #d8b877;
+
+  animation: modalFade 0.25s ease;
+}
+
+@keyframes modalFade {
+  from {
+    transform: translateY(20px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
