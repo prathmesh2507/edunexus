@@ -1,184 +1,208 @@
-const ADMIN_API = `${API}/admin`;
+// students.js
 
 let students = [];
 
-async function loadStudents(){
+/* =========================
+   INIT
+========================= */
 
-try{
-
-const res = await authFetch(`${ADMIN_API}/students`);
-
-const data = await res.json();
-
-students = data.students || [];
-
-renderStudents();
-
-}
-catch{
-
-showToast("Failed to load students","error");
-
-}
-
-}
-
-function renderStudents(){
-
-const tbody = document.querySelector("#studentsTable tbody");
-
-tbody.innerHTML="";
-
-students.forEach(student=>{
-
-const tr = document.createElement("tr");
-
-tr.innerHTML = `
-
-<td>
-<input type="checkbox" data-id="${student.user_id}">
-</td>
-
-<td>${student.user_id}</td>
-
-<td>${student.full_name}</td>
-
-<td>${student.email}</td>
-
-<td>${student.year_sem_name || "-"}</td>
-
-<td>
-<span class="${student.is_active?'status-active':'status-inactive'}">
-${student.is_active?'Active':'Inactive'}
-</span>
-</td>
-
-<td>
-<button class="pill-btn toggle-btn"
-data-id="${student.user_id}">
-${student.is_active?'Deactivate':'Activate'}
-</button>
-</td>
-
-`;
-
-tbody.appendChild(tr);
-
-});
-
-document.getElementById("studentCount").innerText = students.length;
-
+function initStudentsPage() {
+  loadStudents();
+  initEvents();   // ✅ correct function
 }
 
 
-document.addEventListener("click", async (e)=>{
+/* =========================
+   LOAD STUDENTS
+========================= */
 
-if(e.target.classList.contains("toggle-btn")){
+async function loadStudents() {
 
-const id = e.target.dataset.id;
+    try {
 
-await authFetch(`${ADMIN_API}/toggle-student`,{
-method:"PUT",
-headers:{ "Content-Type":"application/json" },
-body:JSON.stringify({ student_id:id })
-});
+        const res = await authFetch("/admin/students");
 
-loadStudents();
-showToast("Status updated");
+        if (!res.ok)
+            throw new Error("Failed to fetch students");
 
+        const data = await res.json();
+
+        students = data.students || [];
+
+        renderStudents(students);
+
+        document.getElementById("studentCount").innerText = students.length;
+
+    }
+    catch (err) {
+
+        console.error(err);
+
+        showToast("Failed to load students", "error");
+    }
 }
 
-});
 
-document.getElementById("selectAll")
-.addEventListener("change",(e)=>{
+/* =========================
+   RENDER TABLE
+========================= */
 
-document.querySelectorAll('input[data-id]')
-.forEach(cb=>cb.checked=e.target.checked);
+function renderStudents(list) {
 
-});
+    const tbody = document.getElementById("studentsTableBody");
 
-/* CREATE STUDENT */
+    if (!tbody) return;
+
+    if (list.length === 0) {
+
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="7" class="empty-state">
+                    No students found
+                </td>
+            </tr>
+        `;
+
+        return;
+    }
+
+    tbody.innerHTML = list.map(s => `
+
+        <tr>
+
+            <td>
+                <input type="checkbox" value="${s.user_id}">
+            </td>
+
+            <td>${s.user_id}</td>
+
+            <td>${s.full_name}</td>
+
+            <td>${s.email}</td>
+
+            <td>${s.year_sem_name}</td>
+
+            <td>
+                <span class="${s.is_active ? "status-active" : "status-inactive"}">
+                    ${s.is_active ? "Active" : "Inactive"}
+                </span>
+            </td>
+
+            <td>
+
+                <button onclick="editStudent('${s.user_id}')"
+                    class="btn-soft">Edit</button>
+
+                <button onclick="toggleStudent('${s.user_id}')"
+                    class="btn-soft">
+                    ${s.is_active ? "Deactivate" : "Activate"}
+                </button>
+
+            </td>
+
+        </tr>
+
+    `).join("");
+}
+
+
+/* =========================
+   CREATE STUDENT
+========================= */
 
 document.getElementById("addStudentForm")
-.addEventListener("submit", async(e)=>{
+?.addEventListener("submit", async (e) => {
 
-e.preventDefault();
+    e.preventDefault();
 
-const name = studentName.value;
-const email = studentEmail.value;
-const year = studentYear.value;
+    try {
 
-await authFetch(`${ADMIN_API}/create-student`,{
-method:"POST",
-headers:{ "Content-Type":"application/json" },
-body:JSON.stringify({
-full_name:name,
-email:email,
-password:"changeme123",
-year_sem_name:year
-})
+        const full_name =
+            document.getElementById("studentName").value;
+
+        const email =
+            document.getElementById("studentEmail").value;
+
+        const year =
+            document.getElementById("studentYear").value;
+
+        const res = await authFetch("/admin/create-student", {
+
+            method: "POST",
+
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+
+                full_name,
+                email,
+                year_sem_name: year
+            })
+        });
+
+        const data = await res.json();
+
+        if (!res.ok)
+            throw new Error(data.msg);
+
+        showToast("Student created");
+
+        closeModal("addStudentModal");
+
+        loadStudents();
+
+    }
+    catch (err) {
+
+        showToast(err.message, "error");
+    }
 });
 
-showToast("Student created");
 
-addStudentModal.classList.remove("open"); // FIX
-addStudentForm.reset(); // FIX
+/* =========================
+   TOGGLE ACTIVE
+========================= */
 
-loadStudents();
+async function toggleStudent(id) {
 
-});
+    try {
 
-document.getElementById("btnPromote")
-.addEventListener("click", async ()=>{
+        await authFetch("/admin/toggle-student", {
 
-const selected = [
-...document.querySelectorAll('input[data-id]:checked')
-].map(cb=>cb.dataset.id);
+            method: "PUT",
 
-if(selected.length===0){
-showToast("No students selected","warning");
-return;
+            headers: {
+                "Content-Type": "application/json"
+            },
+
+            body: JSON.stringify({
+                student_id: id
+            })
+        });
+
+        showToast("Student updated");
+
+        loadStudents();
+    }
+    catch {
+
+        showToast("Failed", "error");
+    }
 }
 
-await authFetch(`${ADMIN_API}/promote-students`,{
-method:"POST",
-headers:{ "Content-Type":"application/json" },
-body:JSON.stringify({ ids:selected })
-});
 
-showToast("Students promoted successfully");
-loadStudents();
+/* =========================
+   EVENTS
+========================= */
 
-});
+function initEvents() {
 
-document.addEventListener("DOMContentLoaded",()=>{
+    document
+        .getElementById("btnAddStudent")
+        ?.addEventListener("click", () => {
 
-loadStudents();
-
-});
-
-// OPEN ADD STUDENT MODAL
-const addStudentModal = document.getElementById("addStudentModal");
-const addStudentForm = document.getElementById("addStudentForm");
-
-document.getElementById("btnAddStudent")
-.addEventListener("click", () => {
-
-    addStudentModal.classList.add("open");
-
-});
-
-
-document.querySelectorAll("[data-close-modal]")
-.forEach(btn => {
-
-    btn.addEventListener("click", () => {
-
-        addStudentModal.classList.remove("open");
-
-        addStudentForm.reset(); // IMPORTANT FIX
-
-    });
-
-});
+            openModal("addStudentModal");
+        });
+}

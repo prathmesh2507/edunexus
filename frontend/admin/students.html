@@ -1,207 +1,228 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Students Management | EduNexus</title>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Students Management | EduNexus</title>
 
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-<link rel="stylesheet" href="/assets/css/admin/theme.css">
-<link rel="stylesheet" href="/assets/css/admin/admin.css">
-<link rel="stylesheet" href="/assets/css/admin/students.css">
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/students.css" />
 
-<script src="https://unpkg.com/@phosphor-icons/web"></script>
-</head>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
 
-<body>
+  <body>
+    <!-- Layout injected -->
+    <div id="layout-root"></div>
 
-<!-- Layout injected -->
-<div id="layout-root"></div>
+    <!-- PAGE CONTENT -->
+    <main class="main-content">
+      <div class="page-stack">
+        <!-- HERO -->
+        <div class="card section-hero fade-in">
+          <div class="hero-left">
+            <div class="dept-pill">Students • Management</div>
+            <h2>Manage Students</h2>
+            <p>
+              Organize all students, promotions, and academic progress in one
+              place.
+            </p>
+          </div>
 
-<!-- PAGE CONTENT -->
-<main class="main-content">
+          <div class="hero-actions">
+            <button id="btnAddStudent" class="btn-gold">
+              <i class="ph ph-user-plus"></i>
+              <span>Add Student</span>
+            </button>
+          </div>
+        </div>
 
-<div class="page-stack">
+        <div class="card students-toolbar fade-in">
+          <div class="toolbar-left">
+            <div class="search-container">
+              <input
+                id="studentSearch"
+                class="search-input"
+                placeholder="Search students..."
+              />
+            </div>
 
+            <div class="filter-group">
+              <label class="filter-label">Year</label>
+              <select id="yearFilter" class="filter-select">
+                <option value="all">All</option>
+                <option value="1">1st Year</option>
+                <option value="2">2nd Year</option>
+                <option value="3">3rd Year</option>
+                <option value="4">4th Year</option>
+              </select>
+            </div>
+          </div>
 
-<!-- HERO -->
-<div class="card section-hero fade-in">
+          <div class="toolbar-right">
+            <span class="counter-label">
+              <span id="studentCount">0</span> Students
+            </span>
 
-  <div class="hero-left">
-    <div class="dept-pill">Students • Management</div>
-    <h2>Manage Students</h2>
-    <p>
-      Organize all students, promotions, and academic progress in one place.
-    </p>
-  </div>
+            <button id="promoteBtn" class="btn-soft">
+              <i class="ph ph-arrow-up"></i>
+              Promote Selected
+            </button>
+          </div>
+        </div>
 
-  <div class="hero-actions">
-    <button id="btnAddStudent" class="btn-gold">
-      <i class="ph ph-user-plus"></i>
-      <span>Add Student</span>
-    </button>
-  </div>
+        <div class="card students-table-card fade-in">
+          <div class="section-header">
+            <h2 class="section-title">Students</h2>
+          </div>
 
-</div>
+          <div class="table-wrapper">
+            <div class="table-inner-scroll">
+              <table class="table students-table" id="studentsTable">
+                <thead>
+                  <tr>
+                    <th style="width: 40px">
+                      <input type="checkbox" id="selectAll" />
+                    </th>
+                    <th>Student ID</th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Year</th>
+                    <th>Status</th>
+                    <th style="width: 160px">Actions</th>
+                  </tr>
+                </thead>
 
+                <tbody id="studentsTableBody">
+                  <tr>
+                    <td colspan="7" class="empty-state">No students found</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
 
-<div class="card students-toolbar fade-in">
+    <!-- ADD STUDENT MODAL -->
+    <div id="addStudentModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Add Student</h3>
 
-  <div class="toolbar-left">
+          <button class="modal-close" data-close-modal="addStudentModal">
+            ×
+          </button>
+        </div>
 
-    <div class="search-container">
-      <input id="studentSearch"
-             class="search-input"
-             placeholder="Search students..." />
+        <form id="addStudentForm" class="modal-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Name</label>
+              <input id="studentName" required />
+            </div>
+
+            <div class="form-group">
+              <label>Email</label>
+              <input id="studentEmail" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Year</label>
+
+            <select id="studentYear" required>
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              data-close-modal="addStudentModal"
+            >
+              Cancel
+            </button>
+
+            <button type="submit" class="btn-gold">Create Student</button>
+          </div>
+        </form>
+      </div>
     </div>
 
-    <div class="filter-group">
-      <label class="filter-label">Year</label>
-      <select id="yearFilter" class="filter-select">
-        <option value="all">All</option>
-        <option value="1">1st Year</option>
-        <option value="2">2nd Year</option>
-        <option value="3">3rd Year</option>
-        <option value="4">4th Year</option>
-      </select>
+    <div id="editStudentModal" class="modal-backdrop">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h3>Edit Student</h3>
+
+          <button class="modal-close" onclick="closeModal('editStudentModal')">
+            ×
+          </button>
+        </div>
+
+        <form id="editStudentForm" class="modal-form">
+          <input type="hidden" id="editStudentId" />
+
+          <div class="form-group">
+            <label>Name</label>
+            <input id="editStudentName" required />
+          </div>
+
+          <div class="form-group">
+            <label>Email</label>
+            <input id="editStudentEmail" required />
+          </div>
+
+          <div class="form-group">
+            <label>Year</label>
+            <select id="editStudentYear">
+              <option value="1">1st Year</option>
+              <option value="2">2nd Year</option>
+              <option value="3">3rd Year</option>
+              <option value="4">4th Year</option>
+            </select>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              onclick="closeModal('editStudentModal')"
+            >
+              Cancel
+            </button>
+
+            <button type="submit" class="btn-gold">Update Student</button>
+          </div>
+        </form>
+      </div>
     </div>
 
-  </div>
+    <!-- TOAST -->
+    <div id="toastContainer"></div>
 
-  <div class="toolbar-right">
+    <script>
+      window.API = "http://localhost:5000";
+    </script>
 
-    <span class="counter-label">
-      <span id="studentCount">0</span> Students
-    </span>
+    <script src="/assets/js/admin/global.js"></script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/students.js"></script>
 
-    <button id="btnPromote" class="btn-soft">
-      <i class="ph ph-arrow-up"></i>
-      Promote Selected
-    </button>
+    <script>
+      document.addEventListener("DOMContentLoaded", async () => {
+        await loadAdminLayout();
+        await loadProfile();
 
-  </div>
-
-</div>
-
-
-<div class="card students-table-card fade-in">
-
-  <div class="section-header">
-    <h2 class="section-title">Students</h2>
-  </div>
-
-  <div class="table-wrapper">
-    <div class="table-inner-scroll">
-      <table class="table students-table" id="studentsTable">
-
-        <thead>
-          <tr>
-            <th style="width:40px;">
-              <input type="checkbox" id="selectAll">
-            </th>
-            <th>Student ID</th>
-            <th>Name</th>
-            <th>Email</th>
-            <th>Year</th>
-            <th>Status</th>
-            <th style="width:160px;">Actions</th>
-          </tr>
-        </thead>
-
-        <tbody>
-          <tr>
-            <td colspan="7" class="empty-state">
-              No students found
-            </td>
-          </tr>
-        </tbody>
-
-      </table>
-
-    </div>
-  </div>
-
-</div>
-</div>
-</main>
-
-
-<!-- ADD STUDENT MODAL -->
-<div id="addStudentModal" class="modal-backdrop">
-
-<div class="modal-card">
-
-<div class="modal-header">
-
-<h3>Add Student</h3>
-
-<button class="modal-close" data-close-modal="addStudentModal">
-×
-</button>
-
-</div>
-
-<form id="addStudentForm" class="modal-form">
-
-<div class="form-row">
-
-<div class="form-group">
-<label>Name</label>
-<input id="studentName" required>
-</div>
-
-<div class="form-group">
-<label>Email</label>
-<input id="studentEmail" required>
-</div>
-
-</div>
-
-<div class="form-group">
-<label>Year</label>
-
-<select id="studentYear" required>
-<option value="1">1st Year</option>
-<option value="2">2nd Year</option>
-<option value="3">3rd Year</option>
-<option value="4">4th Year</option>
-</select>
-
-</div>
-
-<div class="form-actions">
-
-<button type="button"
-class="btn-soft"
-data-close-modal="addStudentModal">
-Cancel
-</button>
-
-<button type="submit" class="btn-gold">
-Create Student
-</button>
-
-</div>
-
-</form>
-
-</div>
-
-</div>
-
-
-<!-- TOAST -->
-<div id="toastContainer"></div>
-
-
-<script src="/assets/js/login-js/auth.js"></script>
-<script src="/assets/js/admin/global.js"></script>
-<script src="/assets/js/admin/toast.js"></script>
-<script src="/assets/js/admin/students.js"></script>
-
-<script>
-loadAdminLayout();
-</script>
-
-</body>
+        initStudentsPage();
+      });
+    </script>
+  </body>
 </html>

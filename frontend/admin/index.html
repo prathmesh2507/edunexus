@@ -1,98 +1,91 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Admin Dashboard | EduNexus</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Admin Dashboard | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <!-- GLOBAL THEME -->
-  <link rel="stylesheet" href="/assets/css/admin/theme.css">
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
 
-  <!-- ADMIN CSS -->
-  <link rel="stylesheet" href="/assets/css/admin/admin.css">
+    <!-- ADMIN CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
 
-  <!-- FONTS -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
 
-  <!-- ICONS -->
-  <script src="https://unpkg.com/phosphor-icons"></script>
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
 
-  <!-- CHARTJS -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- CHARTJS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
 
-</head>
+  <body
+    data-page-title="ADMIN DASHBOARD"
+    data-page-description="Department overview and statistics"
+  >
+    <main class="main-content">
+      <!-- STATS -->
+      <div class="stats-grid" id="statsGrid"></div>
 
-<body
-  data-page-title="ADMIN DASHBOARD"
-  data-page-description="Department overview and statistics"
->
+      <!-- CHARTS -->
+      <div class="charts-wrapper">
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Attendance Average</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="attendanceChart"></canvas>
+          </div>
+        </div>
 
-  <main class="main-content">
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Entity Distribution</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="entityChart"></canvas>
+          </div>
+        </div>
+      </div>
 
-    <!-- STATS -->
-    <div class="stats-grid" id="statsGrid"></div>
-
-    <!-- CHARTS -->
-    <div class="charts-wrapper">
-
+      <!-- YEARS TABLE -->
       <div class="card">
-        <div class="chart-card-header">
-          <span class="chart-title">Attendance Average</span>
+        <div class="section-header">
+          <span class="section-title">Years / Semesters</span>
         </div>
-        <div class="chart-container">
-          <canvas id="attendanceChart"></canvas>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Type</th>
+                <th>Start</th>
+                <th>End</th>
+              </tr>
+            </thead>
+            <tbody id="yearsTable"></tbody>
+          </table>
         </div>
       </div>
+    </main>
 
-      <div class="card">
-        <div class="chart-card-header">
-          <span class="chart-title">Entity Distribution</span>
-        </div>
-        <div class="chart-container">
-          <canvas id="entityChart"></canvas>
-        </div>
-      </div>
+    <div id="toastContainer"></div>
 
-    </div>
+    <script>
+      window.API = "http://localhost:5000";
+    </script>
 
-    <!-- YEARS TABLE -->
-    <div class="card">
-      <div class="section-header">
-        <span class="section-title">Years / Semesters</span>
-      </div>
-
-      <div class="table-scroll">
-        <table class="table">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Start</th>
-              <th>End</th>
-            </tr>
-          </thead>
-          <tbody id="yearsTable"></tbody>
-        </table>
-      </div>
-    </div>
-
-  </main>
-
-
-
-<div id="toastContainer"></div>
-
-<script>
-window.API = "http://localhost:5000";
-</script>
-
-<script src="/assets/js/login-js/auth.js"></script>
-<script src="/assets/js/admin/global.js"></script>
-<script>
-loadAdminLayout();
-</script>
-<script src="/assets/js/admin/toast.js"></script>
-<script src="/assets/js/admin/admin.js"></script>
-
-</body>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>
+      loadAdminLayout();
+    </script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/admin.js"></script>
+  </body>
 </html>

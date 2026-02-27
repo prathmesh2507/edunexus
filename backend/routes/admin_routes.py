@@ -391,31 +391,57 @@ def reject_request():
 @jwt_required()
 @role_required("Admin")
 def promote_students():
+
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
     data = request.get_json() or {}
-    from_year_name = data.get("from_year_name")
-    to_year_name = data.get("to_year_name")
-    department_key = resolve_department_key_from_request(data, admin_user_id)
+    ids = data.get("ids", [])
 
-    if not (from_year_name and to_year_name and department_key):
-        return jsonify({"msg": "from_year_name, to_year_name and department_key required"}), 422
+    if not ids:
+        return jsonify({"msg": "No students selected"}), 400
 
-    # update all student user docs in that dept & from_year_name
-    res = mongo.db.users.update_many(
-        {"role": "Student", "department_key": department_key, "year_sem_name": from_year_name},
-        {"$set": {"year_sem_name": to_year_name, "updated_at": datetime.utcnow()}}
-    )
-    mongo.db.logs.insert_one({
-        "action": "Promote Students",
-        "from": from_year_name,
-        "to": to_year_name,
-        "count": res.modified_count,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
-    return jsonify({"status": "ok", "msg": f"Promoted {res.modified_count} students from {from_year_name} to {to_year_name}"}), 200
+    modified_count = 0
 
+    for student_id in ids:
+
+        student = mongo.db.users.find_one({
+            "user_id": student_id,
+            "role": "Student",
+            "department_key": dept_key
+        })
+
+        if not student:
+            continue
+
+        current_year = student.get("year_sem_name")
+
+        # Simple numeric promotion logic
+        try:
+            next_year = str(int(current_year) + 1)
+        except:
+            continue
+
+        # Stop at 4th year
+        if int(current_year) >= 4:
+            continue
+
+        mongo.db.users.update_one(
+            {"user_id": student_id},
+            {"$set": {
+                "year_sem_name": next_year,
+                "updated_at": datetime.utcnow()
+            }}
+        )
+
+        modified_count += 1
+
+    return jsonify({
+        "status": "ok",
+        "msg": f"Promoted {modified_count} students"
+    }), 200
 
 # -------------------------
 # Reports / Export (PDF if available)
@@ -522,7 +548,7 @@ def messages_inbox():
 @admin_bp.route("/students", methods=["GET"])
 @jwt_required()
 @role_required("Admin")
-def list_students():
+def get_students():
 
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
@@ -556,11 +582,19 @@ def list_students():
 @role_required("Admin")
 def toggle_student():
 
-    data = request.get_json()
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
 
+    dept_key = get_admin_department_key(admin_user_id)
+
+    data = request.get_json()
     user_id = data.get("student_id")
 
-    student = mongo.db.users.find_one({"user_id": user_id})
+    student = mongo.db.users.find_one({
+        "user_id": user_id,
+        "role": "Student",
+        "department_key": dept_key
+    })
 
     if not student:
         return jsonify({"msg": "Student not found"}), 404
@@ -575,4 +609,50 @@ def toggle_student():
     return jsonify({
         "status": "ok",
         "is_active": new_status
+    }), 200
+
+@admin_bp.route("/students/<student_id>", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def update_student(student_id):
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    data = request.get_json() or {}
+
+    full_name = data.get("full_name")
+    email = data.get("email")
+    year_sem_name = data.get("year_sem_name")
+
+    student = mongo.db.users.find_one({
+        "user_id": student_id,
+        "role": "Student",
+        "department_key": dept_key
     })
+
+    if not student:
+        return jsonify({"msg": "Student not found"}), 404
+
+    update_fields = {}
+
+    if full_name:
+        update_fields["full_name"] = full_name
+
+    if email:
+        update_fields["email"] = email
+
+    if year_sem_name:
+        update_fields["year_sem_name"] = year_sem_name
+
+    mongo.db.users.update_one(
+        {"user_id": student_id},
+        {"$set": update_fields}
+    )
+
+    return jsonify({
+        "status": "ok",
+        "msg": "Student updated"
+    }), 200

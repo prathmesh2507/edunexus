@@ -208,6 +208,32 @@ function applyPageHeader() {
   }
 }
 
+function openModal(id) {
+  document.getElementById(id)?.classList.add("active");
+}
+
+function closeModal(id) {
+  document.getElementById(id)?.classList.remove("active");
+}
+
+// auto close handler
+document.addEventListener("click", (e) => {
+  if (e.target.dataset.closeModal) {
+    closeModal(e.target.dataset.closeModal);
+  }
+});
+
+async function authFetch(url, options = {}) {
+
+  options.credentials = "include";
+
+  options.headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+
+  return fetch(url, options);
+}
 
 
 async function loadAdminLayout(){
@@ -222,4 +248,9 @@ async function loadAdminLayout(){
   if (window.AppLayout) {
     AppLayout.initLayout();
   }
+}
+
+function clearAuth() {
+  localStorage.removeItem("token");
+  sessionStorage.clear();
 }
