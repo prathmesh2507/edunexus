@@ -209,13 +209,75 @@ function applyPageHeader() {
   }
 }
 
+// ==========================
+// PREMIUM MODAL SYSTEM
+// ==========================
+
 function openModal(id) {
-  document.getElementById(id)?.classList.add("active");
+
+  const modal = document.getElementById(id);
+  if (!modal) return;
+
+  modal.classList.add("open");
+
+  document.body.style.overflow = "hidden"; // prevent scroll
+
 }
 
 function closeModal(id) {
-  document.getElementById(id)?.classList.remove("active");
+
+  const modal = document.getElementById(id);
+  if (!modal) return;
+
+  modal.classList.remove("open");
+
+  document.body.style.overflow = "";
+
 }
+
+
+// ESC key close
+document.addEventListener("keydown", (e) => {
+
+  if (e.key === "Escape") {
+
+    document.querySelectorAll(".modal-backdrop.open")
+      .forEach(modal => modal.classList.remove("open"));
+
+    document.body.style.overflow = "";
+  }
+
+});
+
+
+// Click outside close
+document.addEventListener("click", (e) => {
+
+  const backdrop = e.target.closest(".modal-backdrop");
+
+  if (!backdrop) return;
+
+  if (e.target === backdrop) {
+
+    backdrop.classList.remove("open");
+
+    document.body.style.overflow = "";
+
+  }
+
+});
+
+
+// Button close handler
+document.addEventListener("click", (e) => {
+
+  if (e.target.dataset.closeModal) {
+
+    closeModal(e.target.dataset.closeModal);
+
+  }
+
+});
 
 // auto close handler
 document.addEventListener("click", (e) => {
