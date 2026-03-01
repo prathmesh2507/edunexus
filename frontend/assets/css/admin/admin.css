@@ -12,7 +12,7 @@
   font-size: 0.75rem;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid rgba(148,163,184,0.6);
+  border: 1px solid rgba(148, 163, 184, 0.6);
   color: var(--text-muted);
 }
 
@@ -203,7 +203,7 @@
   padding: 8px 10px;
   border-radius: 999px;
   border: 1px solid var(--border-subtle);
-  background: rgba(15,23,42,0.7);
+  background: rgba(15, 23, 42, 0.7);
   color: var(--text);
   font-size: 0.85rem;
 }
@@ -221,8 +221,6 @@
   border-color: var(--gold-soft);
 }
 
-
-
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -233,7 +231,7 @@
 .table td {
   padding: 10px 12px;
   white-space: nowrap;
-  border-bottom: 1px solid rgba(148,163,184,0.18);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
 }
 
 .table th {
@@ -250,20 +248,20 @@
 }
 
 .table tbody tr:hover {
-  background: rgba(148,163,184,0.03);
+  background: rgba(148, 163, 184, 0.03);
 }
 
 .badge {
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 0.75rem;
-  border: 1px solid rgba(148,163,184,0.5);
+  border: 1px solid rgba(148, 163, 184, 0.5);
 }
 
 .btn-outline {
   padding: 6px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(148,163,184,0.7);
+  border: 1px solid rgba(148, 163, 184, 0.7);
   background: transparent;
   color: var(--text);
   font-size: 0.78rem;
@@ -273,7 +271,7 @@
 
 .btn-outline:hover {
   border-color: var(--gold-soft);
-  background: rgba(234,179,8,0.08);
+  background: rgba(234, 179, 8, 0.08);
 }
 
 /* Scrollable table body (max ~5 rows) */
@@ -302,12 +300,18 @@
 /* ============ SECTION 4: LOGS TABLE ============ */
 
 .logs-card {
-  background: radial-gradient(circle at top left, rgba(212,175,55,0.16), var(--card-bg));
+  background: radial-gradient(
+    circle at top left,
+    rgba(212, 175, 55, 0.16),
+    var(--card-bg)
+  );
 }
 
 .logs-table th,
 .logs-table td {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-family:
+    "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
 }
 
 .log-action {
@@ -321,10 +325,18 @@
 
 /* ============ SMALL UTILITIES ============ */
 
-.mt-16 { margin-top: 16px; }
-.mt-20 { margin-top: 20px; }
-.mb-8 {  margin-bottom: 8px; }
-.mb-16 { margin-bottom: 16px; }
+.mt-16 {
+  margin-top: 16px;
+}
+.mt-20 {
+  margin-top: 20px;
+}
+.mb-8 {
+  margin-bottom: 8px;
+}
+.mb-16 {
+  margin-bottom: 16px;
+}
 
 .fade-in {
   animation: fadeIn 0.5s ease forwards;
@@ -332,7 +344,192 @@
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
+/* =========================
+   STUDENT CONTROLS LAYOUT
+========================= */
+
+.student-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+
+  padding: 16px 20px;
+
+  border-radius: 14px;
+
+  background: rgba(20, 20, 20, 0.6);
+
+  border: 1px solid rgba(212, 175, 55, 0.2);
+}
+
+/* LEFT SIDE */
+
+.left-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+/* SEARCH */
+
+.search-input {
+  padding: 10px 14px;
+
+  border-radius: 10px;
+
+  background: rgba(30, 30, 30, 0.8);
+
+  border: 1px solid rgba(212, 175, 55, 0.2);
+
+  color: white;
+
+  width: 240px;
+}
+
+/* STRUCTURE FILTER */
+
+.structure-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* LABEL */
+
+.structure-label {
+  color: rgba(212, 175, 55, 0.9);
+
+  font-weight: 500;
+}
+
+/* SELECT */
+
+.structure-select {
+  padding: 8px 12px;
+
+  border-radius: 10px;
+
+  background: rgba(30, 30, 30, 0.9);
+
+  border: 1px solid rgba(212, 175, 55, 0.3);
+
+  color: white;
+
+  cursor: pointer;
+}
+
+/* RIGHT SIDE */
+
+.right-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.structure-select:hover {
+
+  border-color: rgba(212,175,55,0.6);
+
+}
+
+/* PREMIUM MODAL */
+
+.premium-modal {
+
+  width: 520px;
+  max-width: 95%;
+
+  border-radius: 18px;
+
+  background:
+  linear-gradient(180deg,
+  rgba(25,25,25,0.98),
+  rgba(15,15,15,0.98));
+
+  border: 1px solid rgba(255,255,255,0.06);
+
+  box-shadow:
+  0 0 40px rgba(0,0,0,0.6),
+  0 0 10px rgba(255,200,100,0.1);
+
+  backdrop-filter: blur(16px);
+
+  animation: modalSlide 0.25s ease;
+}
+
+@keyframes modalSlide {
+
+  from {
+    opacity:0;
+    transform:translateY(20px) scale(.98);
+  }
+
+  to {
+    opacity:1;
+    transform:translateY(0) scale(1);
+  }
+
+}
+
+
+/* PASSWORD */
+
+.password-input-wrapper {
+
+  display:flex;
+  align-items:center;
+  gap:10px;
+
+  background:#1a1a1a;
+  border-radius:10px;
+
+  border:1px solid rgba(255,255,255,0.05);
+}
+
+.password-input-wrapper input {
+
+  flex:1;
+  border:none;
+  background:transparent;
+  padding:12px;
+  color:white;
+}
+
+.password-toggle {
+
+  border:none;
+  background:none;
+  color:#aaa;
+  cursor:pointer;
+}
+
+.password-toggle:hover {
+  color:white;
+}
+
+
+/* FORM */
+
+.modal-subtitle {
+
+  color:#888;
+  font-size:13px;
+  margin-top:4px;
+}
+
+.form-hint {
+
+  color:#888;
+  font-size:12px;
+}

@@ -50,7 +50,7 @@
             </div>
 
             <div class="filter-group">
-              <label class="filter-label">Year</label>
+              <label class="filter-label">Semester</label>
               <select id="yearFilter" class="filter-select">
                 <option value="all">All</option>
                 <option value="1">1st Year</option>
@@ -89,7 +89,7 @@
                     <th>Student ID</th>
                     <th>Name</th>
                     <th>Email</th>
-                    <th>Year</th>
+                    <th id="structureColumn">STRUCTURE</th>
                     <th>Status</th>
                     <th style="width: 160px">Actions</th>
                   </tr>
@@ -109,53 +109,79 @@
 
     <!-- ADD STUDENT MODAL -->
     <div id="addStudentModal" class="modal-backdrop">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h3>Add Student</h3>
+  <div class="modal-card premium-modal">
 
-          <button class="modal-close" data-close-modal="addStudentModal">
-            ×
+    <div class="modal-header">
+      <div>
+        <h3>Create Student Account</h3>
+        <p class="modal-subtitle">Add student to your department</p>
+      </div>
+
+      <button class="modal-close" data-close-modal="addStudentModal">×</button>
+    </div>
+
+    <form id="addStudentForm" class="modal-form">
+
+      <!-- NAME + EMAIL -->
+      <div class="form-row">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input id="studentName" placeholder="Enter full name" required>
+        </div>
+
+        <div class="form-group">
+          <label>Email Address</label>
+          <input id="studentEmail" type="email" placeholder="student@email.com" required>
+        </div>
+      </div>
+
+
+      <!-- PASSWORD -->
+      <div class="form-group">
+        <label>Password</label>
+
+        <div class="password-input-wrapper">
+          <input 
+            id="studentPassword"
+            type="password"
+            placeholder="Auto-generated if empty"
+          >
+
+          <button type="button" class="password-toggle" onclick="togglePassword()">
+            👁
           </button>
         </div>
 
-        <form id="addStudentForm" class="modal-form">
-          <div class="form-row">
-            <div class="form-group">
-              <label>Name</label>
-              <input id="studentName" required />
-            </div>
-
-            <div class="form-group">
-              <label>Email</label>
-              <input id="studentEmail" required />
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label>Year</label>
-
-            <select id="studentYear" required>
-              <option value="1">1st Year</option>
-              <option value="2">2nd Year</option>
-              <option value="3">3rd Year</option>
-              <option value="4">4th Year</option>
-            </select>
-          </div>
-
-          <div class="form-actions">
-            <button
-              type="button"
-              class="btn-soft"
-              data-close-modal="addStudentModal"
-            >
-              Cancel
-            </button>
-
-            <button type="submit" class="btn-gold">Create Student</button>
-          </div>
-        </form>
+        <small class="form-hint">
+          Leave empty to auto-generate secure password
+        </small>
       </div>
-    </div>
+
+
+      <!-- STRUCTURE -->
+      <div class="form-group">
+        <label id="structureLabel">Academic Structure</label>
+
+        <select id="studentYear" required>
+        </select>
+      </div>
+
+
+      <!-- ACTIONS -->
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="addStudentModal">
+          Cancel
+        </button>
+
+        <button type="submit" class="btn-gold">
+          Create Student
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+</div>
 
     <div id="editStudentModal" class="modal-backdrop">
       <div class="modal-card">
@@ -181,7 +207,7 @@
           </div>
 
           <div class="form-group">
-            <label>Year</label>
+            <label id="structureLabel">Structure</label>
             <select id="editStudentYear">
               <option value="1">1st Year</option>
               <option value="2">2nd Year</option>

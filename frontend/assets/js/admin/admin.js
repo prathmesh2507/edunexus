@@ -1,6 +1,8 @@
 let attendanceChart;
 let entityChart;
 
+
+
 function getThemeColors() {
   const styles = getComputedStyle(document.documentElement);
 
@@ -76,20 +78,18 @@ function renderYears(years) {
 
   const table = document.getElementById("yearsTable");
 
-  table.innerHTML = "";
+  table.replaceChildren();
 
   years.forEach(y => {
 
-    table.innerHTML += `
-
+    table.insertAdjacentHTML("beforeend", `
       <tr>
         <td>${y.name}</td>
         <td>${y.type}</td>
         <td>${y.start_month}</td>
         <td>${y.end_month}</td>
       </tr>
-
-    `;
+    `);
 
   });
 
