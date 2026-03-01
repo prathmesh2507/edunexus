@@ -38,33 +38,37 @@ function renderStats(stats) {
 
   const grid = document.getElementById("statsGrid");
 
+  // 🔥 Show department in header
+  const deptLabel = document.getElementById("departmentLabel");
+  if (deptLabel) {
+    deptLabel.innerText = `Department: ${stats.department_key}`;
+  }
+
   grid.innerHTML = `
+    <div class="card stat-card">
+      <div class="stat-label">Students</div>
+      <div class="stat-value">${stats.total_students}</div>
+    </div>
 
-  <div class="card stat-card">
-    <div class="stat-label">Students</div>
-    <div class="stat-value">${stats.total_students}</div>
-  </div>
+    <div class="card stat-card">
+      <div class="stat-label">Teachers</div>
+      <div class="stat-value">${stats.total_teachers}</div>
+    </div>
 
-  <div class="card stat-card">
-    <div class="stat-label">Teachers</div>
-    <div class="stat-value">${stats.total_teachers}</div>
-  </div>
+    <div class="card stat-card">
+      <div class="stat-label">Courses</div>
+      <div class="stat-value">${stats.total_courses}</div>
+    </div>
 
-  <div class="card stat-card">
-    <div class="stat-label">Courses</div>
-    <div class="stat-value">${stats.total_courses}</div>
-  </div>
+    <div class="card stat-card">
+      <div class="stat-label">Pending Requests</div>
+      <div class="stat-value">${stats.pending_requests}</div>
+    </div>
 
-  <div class="card stat-card">
-    <div class="stat-label">Pending Requests</div>
-    <div class="stat-value">${stats.pending_requests}</div>
-  </div>
-
-  <div class="card stat-card">
-    <div class="stat-label">Attendance Avg</div>
-    <div class="stat-value">${stats.attendance_avg ?? "--"}%</div>
-  </div>
-
+    <div class="card stat-card">
+      <div class="stat-label">Attendance Avg</div>
+      <div class="stat-value">${stats.attendance_avg ?? "--"}%</div>
+    </div>
   `;
 }
 
