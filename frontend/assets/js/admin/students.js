@@ -1,132 +1,120 @@
 /* =========================================================
-   EduNexus Enterprise Students System
+   EduNexus Students System — BACKEND SYNCED VERSION
 ========================================================= */
 
 class StudentsManager {
 
     constructor() {
-
         this.students = [];
-        this.filteredStudents = [];
-        this.expandedStudentId = null;
-
+        this.filtered = [];
+        this.selected = new Set();
+        this.expandedId = null;
         this.init();
-
     }
 
     async init() {
-
-        this.bindUI();
+        this.cacheDOM();
+        this.bindEvents();
         await this.loadStudents();
-
     }
 
-    bindUI() {
-
-        this.tableBody = document.getElementById("studentsTableBody");
-        this.searchInput = document.getElementById("studentSearch");
-        this.semFilter = document.getElementById("yearFilter");   // FIXED
-        this.countLabel = document.getElementById("studentCount"); // FIXED
-
-        if (this.searchInput)
-            this.searchInput.addEventListener("input", () => this.applyFilters());
-
-        if (this.semFilter)
-            this.semFilter.addEventListener("change", () => this.applyFilters());
-
+    cacheDOM() {
+        this.tbody = document.getElementById("studentsTableBody");
+        this.search = document.getElementById("studentSearch");
+        this.semFilter = document.getElementById("yearFilter");
+        this.count = document.getElementById("studentCount");
+        this.selectAll = document.getElementById("selectAll");
+        this.promoteBtn = document.getElementById("promoteBtn");
     }
 
-    /* =====================================================
-       LOAD STUDENTS (uses GLOBAL authFetch)
-    ===================================================== */
+    bindEvents() {
+
+        this.search?.addEventListener("input", () => this.applyFilters());
+        this.semFilter?.addEventListener("change", () => this.applyFilters());
+
+        this.selectAll?.addEventListener("change", (e) => {
+            const checked = e.target.checked;
+            this.filtered.forEach(s => {
+                if (checked) this.selected.add(s.student_id);
+                else this.selected.delete(s.student_id);
+            });
+            this.render();
+        });
+
+        this.promoteBtn?.addEventListener("click", () => this.promoteSelected());
+
+        this.tbody?.addEventListener("click", (e) => {
+
+            const expandBtn = e.target.closest(".expand-toggle");
+            if (expandBtn) {
+                this.toggleExpand(expandBtn.dataset.id);
+            }
+
+            const toggle = e.target.closest(".status-toggle");
+            if (toggle) {
+                this.toggleStatus(toggle.dataset.id, toggle);
+            }
+        });
+
+        this.tbody?.addEventListener("change", (e) => {
+            if (e.target.classList.contains("row-checkbox")) {
+                const id = e.target.dataset.id;
+                if (e.target.checked) this.selected.add(id);
+                else this.selected.delete(id);
+            }
+        });
+    }
 
     async loadStudents() {
 
         try {
 
             const res = await authFetch(`${API}/admin/students`);
-
-            if (!res.ok) throw new Error(await res.text());
+            if (!res.ok) throw new Error("Load failed");
 
             const data = await res.json();
+            const list = data.students || [];
 
-            const list = Array.isArray(data)
-                ? data
-                : data.students || [];
+            this.students = list.map(s => ({
+                student_id: s.user_id,           // 🔥 FIXED
+                full_name: s.full_name || "",
+                semester: s.year_sem_name || "-", // 🔥 FIXED
+                email: s.email || "",
+                is_active: s.is_active ?? true,
+                created_at: s.created_at 
+    ? new Date(s.created_at).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric"
+      })
+    : "-"
+            }));
 
-            this.students = list.map(s => this.normalizeStudent(s));
-            this.filteredStudents = [...this.students];
-
+            this.filtered = [...this.students];
             this.render();
 
         } catch (err) {
-
             console.error(err);
-            this.students = [];
-            this.filteredStudents = [];
-
-            this.render();
-            this.toast("Failed to load students", "error");
-
+            this.renderEmpty("Failed to load students");
         }
-    }
-
-    normalizeStudent(student) {
-
-        return {
-
-            student_id:
-                student.student_id ||
-                student.user_id ||
-                student.id ||
-                "N/A",
-
-            full_name:
-                student.full_name ||
-                student.name ||
-                "Unknown",
-
-            email:
-                student.email || "-",
-
-            structure_value:
-                student.structure ||
-                student.semester ||
-                student.year ||
-                "-",
-
-            courses_enrolled:
-                student.courses ||
-                student.courses_enrolled ||
-                [],
-
-            is_active:
-                student.is_active === true ||
-                student.status === "Active",
-
-            created_at:
-                student.created_at || "-"
-        };
     }
 
     applyFilters() {
 
-        const search = this.searchInput?.value?.toLowerCase() || "";
-        const sem = this.semFilter?.value || "all";
+        const searchVal = (this.search?.value || "").toLowerCase();
+        const semVal = this.semFilter?.value || "all";
 
-        this.filteredStudents = this.students.filter(s => {
+        this.filtered = this.students.filter(s => {
 
             const matchSearch =
-                s.full_name.toLowerCase().includes(search) ||
-                s.email.toLowerCase().includes(search) ||
-                s.student_id.toLowerCase().includes(search);
+                (s.full_name || "").toLowerCase().includes(searchVal) ||
+                (s.student_id || "").toLowerCase().includes(searchVal) ||
+                (s.email || "").toLowerCase().includes(searchVal);
 
             const matchSem =
-                sem === "all" ||
-                s.structure_value === sem;
+                semVal === "all" || s.semester == semVal;
 
             return matchSearch && matchSem;
-
         });
 
         this.render();
@@ -134,32 +122,30 @@ class StudentsManager {
 
     render() {
 
-        if (this.countLabel)
-            this.countLabel.innerText = this.filteredStudents.length;
-
-        this.tableBody.innerHTML = "";
-
-        if (!this.filteredStudents.length) {
-
-            this.tableBody.innerHTML =
-                `<tr>
-                    <td colspan="7" class="empty-state">
-                        No students found
-                    </td>
-                </tr>`;
-
+        if (!this.filtered.length) {
+            this.renderEmpty("No students found");
             return;
         }
 
-        this.filteredStudents.forEach(student => {
+        this.count && (this.count.innerText = this.filtered.length);
+        this.tbody.innerHTML = "";
 
-            this.tableBody.appendChild(this.renderRow(student));
+        this.filtered.forEach(student => {
 
-            if (this.expandedStudentId === student.student_id)
-                this.tableBody.appendChild(this.renderExpanded(student));
+            this.tbody.appendChild(this.renderRow(student));
+
+            if (this.expandedId === student.student_id)
+                this.tbody.appendChild(this.renderExpanded(student));
 
         });
+    }
 
+    renderEmpty(message) {
+        this.tbody.innerHTML = `
+            <tr>
+                <td colspan="7" class="empty-state">${message}</td>
+            </tr>`;
+        this.count && (this.count.innerText = 0);
     }
 
     renderRow(student) {
@@ -167,31 +153,45 @@ class StudentsManager {
         const tr = document.createElement("tr");
 
         tr.innerHTML = `
-        <td>
-            <button onclick="studentsManager.toggleExpand('${student.student_id}')">
-                ▶
-            </button>
-        </td>
-
-        <td><span class="student-id-pill">${student.student_id}</span></td>
-        <td>${student.full_name}</td>
-        <td>${student.email}</td>
-        <td>${student.structure_value}</td>
-
-        <td>
-            <label class="switch">
+            <td>
                 <input type="checkbox"
-                    ${student.is_active ? "checked" : ""}
-                    onchange="studentsManager.toggleStatus('${student.student_id}', this)">
-                <span class="slider"></span>
-            </label>
-        </td>
+                    class="row-checkbox"
+                    data-id="${student.student_id}"
+                    ${this.selected.has(student.student_id) ? "checked" : ""}>
+            </td>
 
-        <td>
-            <button onclick="studentsManager.deleteStudent('${student.student_id}')">
-                Delete
-            </button>
-        </td>
+            <td>
+                <button class="expand-toggle"
+                    data-id="${student.student_id}">
+                    <i class="ph ph-caret-right"></i>
+                </button>
+            </td>
+
+            <td>
+                <span class="student-key-pill">
+                    ${student.student_id}
+                </span>
+            </td>
+
+            <td>${student.full_name}</td>
+
+            <td>${student.semester}</td>
+
+            <td>
+                <span class="status-badge ${student.is_active ? "active" : "inactive"}">
+                    ${student.is_active ? "Active" : "Inactive"}
+                </span>
+            </td>
+
+            <td>
+                <label class="toggle-switch">
+                    <input type="checkbox"
+                        class="status-toggle"
+                        data-id="${student.student_id}"
+                        ${student.is_active ? "checked" : ""}>
+                    <span class="toggle-slider"></span>
+                </label>
+            </td>
         `;
 
         return tr;
@@ -199,98 +199,135 @@ class StudentsManager {
 
     renderExpanded(student) {
 
-        const tr = document.createElement("tr");
+    const tr = document.createElement("tr");
+    tr.className = "student-details-row";
 
-        const courses =
-            student.courses_enrolled.length
-                ? student.courses_enrolled.join(", ")
-                : "None";
-
-        tr.innerHTML = `
+    tr.innerHTML = `
         <td colspan="7">
-            <div class="student-expanded-card">
 
-                <h4>STUDENT DETAILS — ${student.full_name}</h4>
+            <div class="student-details-card premium-details">
 
-                <p><strong>ID:</strong> ${student.student_id}</p>
-                <p><strong>Email:</strong> ${student.email}</p>
-                <p><strong>Semester:</strong> ${student.structure_value}</p>
-                <p><strong>Status:</strong> ${student.is_active ? "Active" : "Inactive"}</p>
-                <p><strong>Courses:</strong> ${courses}</p>
-                <p><strong>Created:</strong> ${student.created_at}</p>
+                <div class="details-header">
+                    STUDENT DETAILS — ${student.full_name.toUpperCase()}
+                </div>
+
+                <div class="details-divider"></div>
+
+                <div class="details-grid">
+
+                    <div class="detail-item">
+                        <span>Student ID</span>
+                        <strong>${student.student_id}</strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <span>Email</span>
+                        <strong>${student.email}</strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <span>Department</span>
+                        <strong>${student.department_key || "Department Assigned"}</strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <span>Semester</span>
+                        <strong>${student.semester}</strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <span>Status</span>
+                        <strong class="${student.is_active ? "text-success" : "text-danger"}">
+                            ${student.is_active ? "Active" : "Inactive"}
+                        </strong>
+                    </div>
+
+                    <div class="detail-item">
+                        <span>Created</span>
+                        <strong>${student.created_at || "-"}</strong>
+                    </div>
+
+                </div>
+
+                <div class="details-divider"></div>
+
+                <div class="enrolled-section">
+                    <h4>Enrolled Courses</h4>
+                    <ul class="courses-list">
+                        <li>Data Structures</li>
+                        <li>Operating Systems</li>
+                        <li>DBMS</li>
+                    </ul>
+                </div>
+
+                <div class="details-divider"></div>
+
+                <div class="details-actions">
+                    <button class="pill-btn edit-btn">Edit Student</button>
+                    <button class="pill-btn">Change Password</button>
+                    <button class="pill-btn delete-btn">Delete Student</button>
+                </div>
 
             </div>
-        </td>
-        `;
 
-        return tr;
-    }
+        </td>
+    `;
+
+    return tr;
+}
 
     toggleExpand(id) {
-
-        this.expandedStudentId =
-            this.expandedStudentId === id ? null : id;
-
+        this.expandedId = this.expandedId === id ? null : id;
         this.render();
     }
 
-    async toggleStatus(id, checkbox) {
-
-        const newStatus = checkbox.checked;
+    async toggleStatus(id, input) {
 
         try {
 
-            await authFetch(`${API}/admin/students/${id}/status`, {
-                method: "PATCH",
-                body: JSON.stringify({ is_active: newStatus })
+            const res = await authFetch(`${API}/admin/toggle-student`, {
+                method: "PUT",
+                body: JSON.stringify({ student_id: id })
             });
 
-            this.toast("Status updated");
+            const data = await res.json();
 
-        } catch {
+            if (!res.ok) throw new Error(data.msg);
 
-            checkbox.checked = !newStatus;
-            this.toast("Failed", "error");
+            const student = this.students.find(s => s.student_id === id);
+            if (student) student.is_active = data.is_active;
 
+            this.render();
+
+        } catch (err) {
+            console.error(err);
+            showToast("Failed to update status", "error");
         }
     }
 
-    async deleteStudent(id) {
+    async promoteSelected() {
 
-        if (!confirm("Delete student?")) return;
+        if (!this.selected.size)
+            return showToast("Select students first", "info");
 
         try {
 
-            await authFetch(`${API}/admin/students/${id}`, {
-                method: "DELETE"
+            const res = await authFetch(`${API}/admin/promote-students`, {
+                method: "POST",
+                body: JSON.stringify({ ids: [...this.selected] })
             });
 
-            this.students =
-                this.students.filter(s => s.student_id !== id);
+            if (!res.ok) throw new Error();
 
-            this.applyFilters();
-
-            this.toast("Deleted");
+            showToast("Students promoted");
+            this.selected.clear();
+            await this.loadStudents();
 
         } catch {
-
-            this.toast("Delete failed", "error");
-
+            showToast("Promotion failed", "error");
         }
-    }
-
-    toast(msg, type = "success") {
-
-        if (window.showToast) {
-            showToast(msg, type);
-            return;
-        }
-
-        alert(msg);
     }
 }
-
-/* INIT */
 
 document.addEventListener("DOMContentLoaded", () => {
     window.studentsManager = new StudentsManager();
