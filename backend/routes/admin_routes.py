@@ -567,10 +567,26 @@ def get_students():
                 "full_name": 1,
                 "email": 1,
                 "year_sem_name": 1,
-                "is_active": 1
+                "is_active": 1,
+                "created_at": 1,
+                "department_key": 1   # 🔥 IMPORTANT
             }
         )
     )
+
+    for s in students:
+
+        # Convert datetime
+        if s.get("created_at"):
+            s["created_at"] = s["created_at"].isoformat()
+
+        # 🔥 Get department name correctly
+        dept = mongo.db.departments.find_one(
+            {"department_key": s.get("department_key")},
+            {"_id": 0, "name": 1}   # your collection uses "name", NOT department_name
+        )
+
+        s["department_name"] = dept.get("name") if dept else "Unknown"
 
     return jsonify({
         "status": "ok",
@@ -655,4 +671,28 @@ def update_student(student_id):
     return jsonify({
         "status": "ok",
         "msg": "Student updated"
+    }), 200
+    
+@admin_bp.route("/students/<student_id>", methods=["DELETE"])
+@jwt_required()
+@role_required("Admin")
+def delete_student(student_id):
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    result = mongo.db.users.delete_one({
+        "user_id": student_id,
+        "role": "Student",
+        "department_key": dept_key
+    })
+
+    if result.deleted_count == 0:
+        return jsonify({"msg": "Student not found"}), 404
+
+    return jsonify({
+        "status": "ok",
+        "msg": "Student deleted"
     }), 200

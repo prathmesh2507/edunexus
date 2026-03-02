@@ -3,156 +3,262 @@
 ========================================================= */
 
 class StudentsManager {
+  constructor() {
+    this.students = [];
+    this.filtered = [];
+    this.selected = new Set();
+    this.expandedId = null;
+    this.init();
+  }
 
-    constructor() {
-        this.students = [];
-        this.filtered = [];
-        this.selected = new Set();
-        this.expandedId = null;
-        this.init();
+  async init() {
+    this.cacheDOM();
+    this.bindEvents();
+    await this.loadStudents();
+  }
+
+  cacheDOM() {
+    this.tbody = document.getElementById("studentsTableBody");
+    this.search = document.getElementById("studentSearch");
+    this.semFilter = document.getElementById("yearFilter");
+    this.count = document.getElementById("studentCount");
+    this.selectAll = document.getElementById("selectAll");
+    this.promoteBtn = document.getElementById("promoteBtn");
+  }
+
+  bindEvents() {
+
+  this.search?.addEventListener("input", () => this.applyFilters());
+  this.semFilter?.addEventListener("change", () => this.applyFilters());
+  this.promoteBtn?.addEventListener("click", () => this.promoteSelected());
+
+  const addModal = document.getElementById("addStudentModal");
+  const editModal = document.getElementById("editStudentModal");
+
+  /* ================= ADD BUTTON ================= */
+  document.getElementById("btnAddStudent")
+  ?.addEventListener("click", () => {
+    openModal("addStudentModal");
+  });
+
+  /* ================= TABLE EVENTS ================= */
+  this.tbody?.addEventListener("click", async (e) => {
+
+    /* ===== EXPAND ===== */
+    const expandBtn = e.target.closest(".expand-toggle");
+    if (expandBtn) {
+      this.toggleExpand(expandBtn.dataset.id);
+      return;
     }
 
-    async init() {
-        this.cacheDOM();
-        this.bindEvents();
+    /* ===== EDIT ===== */
+    const editBtn = e.target.closest(".edit-btn");
+    if (editBtn) {
+
+      const id = editBtn.dataset.id;
+      const student = this.students.find(s => s.student_id === id);
+
+      document.getElementById("editStudentId").value = id;
+      document.getElementById("editStudentName").value = student.full_name;
+      document.getElementById("editStudentEmail").value = student.email;
+      document.getElementById("editStudentYear").value = student.semester;
+
+      openModal("editStudentModal");
+      return;
+    }
+
+    /* ===== DELETE ===== */
+    const deleteBtn = e.target.closest(".delete-btn");
+    if (deleteBtn) {
+
+      const id = deleteBtn.dataset.id;
+      if (!confirm("Delete this student?")) return;
+
+      try {
+        const res = await authFetch(`${API}/admin/students/${id}`, {
+          method: "DELETE"
+        });
+
+        if (!res.ok) throw new Error();
+        showToast("Student deleted", "success");
         await this.loadStudents();
+      } catch {
+        showToast("Delete failed", "error");
+      }
+
+      return;
     }
 
-    cacheDOM() {
-        this.tbody = document.getElementById("studentsTableBody");
-        this.search = document.getElementById("studentSearch");
-        this.semFilter = document.getElementById("yearFilter");
-        this.count = document.getElementById("studentCount");
-        this.selectAll = document.getElementById("selectAll");
-        this.promoteBtn = document.getElementById("promoteBtn");
+    /* ===== TOGGLE ===== */
+    const toggle = e.target.closest(".status-toggle");
+    if (toggle) {
+      this.toggleStatus(toggle.dataset.id);
+      return;
     }
 
-    bindEvents() {
+  });
 
-        this.search?.addEventListener("input", () => this.applyFilters());
-        this.semFilter?.addEventListener("change", () => this.applyFilters());
+  /* ================= ADD FORM ================= */
+  document.getElementById("addStudentForm")
+    ?.addEventListener("submit", async (e) => {
 
-        this.selectAll?.addEventListener("change", (e) => {
-            const checked = e.target.checked;
-            this.filtered.forEach(s => {
-                if (checked) this.selected.add(s.student_id);
-                else this.selected.delete(s.student_id);
-            });
-            this.render();
+      e.preventDefault();
+
+      const full_name = document.getElementById("studentName").value;
+      const email = document.getElementById("studentEmail").value;
+      const password = document.getElementById("studentPassword").value;
+      const year_sem_name = document.getElementById("studentYear").value;
+
+      try {
+        const res = await authFetch(`${API}/admin/create-student`, {
+          method: "POST",
+          body: JSON.stringify({
+            full_name,
+            email,
+            password,
+            year_sem_name
+          })
         });
 
-        this.promoteBtn?.addEventListener("click", () => this.promoteSelected());
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.msg);
 
-        this.tbody?.addEventListener("click", (e) => {
+        showToast("Student created", "success");
+        closeModal("addStudentModal");
+        e.target.reset();
+        await this.loadStudents();
 
-            const expandBtn = e.target.closest(".expand-toggle");
-            if (expandBtn) {
-                this.toggleExpand(expandBtn.dataset.id);
-            }
+      } catch (err) {
+        showToast(err.message || "Failed", "error");
+      }
+    });
 
-            const toggle = e.target.closest(".status-toggle");
-            if (toggle) {
-                this.toggleStatus(toggle.dataset.id, toggle);
-            }
+  /* ================= EDIT FORM ================= */
+  document.getElementById("editStudentForm")
+    ?.addEventListener("submit", async (e) => {
+
+      e.preventDefault();
+
+      const id = document.getElementById("editStudentId").value;
+      const full_name = document.getElementById("editStudentName").value;
+      const email = document.getElementById("editStudentEmail").value;
+      const year_sem_name = document.getElementById("editStudentYear").value;
+
+      try {
+        const res = await authFetch(`${API}/admin/students/${id}`, {
+          method: "PUT",
+          body: JSON.stringify({
+            full_name,
+            email,
+            year_sem_name
+          })
         });
 
-        this.tbody?.addEventListener("change", (e) => {
-            if (e.target.classList.contains("row-checkbox")) {
-                const id = e.target.dataset.id;
-                if (e.target.checked) this.selected.add(id);
-                else this.selected.delete(id);
-            }
-        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.msg);
+
+        showToast("Student updated", "success");
+        closeModal("editStudentModal");
+        await this.loadStudents();
+
+      } catch (err) {
+        showToast(err.message || "Update failed", "error");
+      }
+    });
+
+}
+
+  async loadStudents() {
+    try {
+      const res = await authFetch(`${API}/admin/students`);
+      if (!res.ok) throw new Error("Load failed");
+
+      const data = await res.json();
+      const list = data.students || [];
+
+      this.students = list.map((s) => ({
+        student_id: s.user_id, // 🔥 FIXED
+        full_name: s.full_name || "",
+        semester: s.year_sem_name || "-", // 🔥 FIXED
+        email: s.email || "",
+        department_name: s.department_name || "Unknown",
+        is_active: s.is_active ?? true,
+        created_at: (() => {
+          if (!s.created_at) return "-";
+
+          // 🔥 Handle MongoDB $date format
+          const rawDate =
+            typeof s.created_at === "object" && s.created_at.$date
+              ? s.created_at.$date
+              : s.created_at;
+
+          const date = new Date(rawDate);
+
+          if (isNaN(date.getTime())) return "-";
+
+          return date.toLocaleDateString("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          });
+        })(),
+      }));
+
+      this.filtered = [...this.students];
+      this.render();
+    } catch (err) {
+      console.error(err);
+      this.renderEmpty("Failed to load students");
+    }
+  }
+
+  applyFilters() {
+    const searchVal = (this.search?.value || "").toLowerCase();
+    const semVal = this.semFilter?.value || "all";
+
+    this.filtered = this.students.filter((s) => {
+      const matchSearch =
+        (s.full_name || "").toLowerCase().includes(searchVal) ||
+        (s.student_id || "").toLowerCase().includes(searchVal) ||
+        (s.email || "").toLowerCase().includes(searchVal);
+
+      const matchSem = semVal === "all" || s.semester == semVal;
+
+      return matchSearch && matchSem;
+    });
+
+    this.render();
+  }
+
+  render() {
+    if (!this.filtered.length) {
+      this.renderEmpty("No students found");
+      return;
     }
 
-    async loadStudents() {
+    this.count && (this.count.innerText = this.filtered.length);
+    this.tbody.innerHTML = "";
 
-        try {
+    this.filtered.forEach((student) => {
+      this.tbody.appendChild(this.renderRow(student));
 
-            const res = await authFetch(`${API}/admin/students`);
-            if (!res.ok) throw new Error("Load failed");
+      if (this.expandedId === student.student_id)
+        this.tbody.appendChild(this.renderExpanded(student));
+    });
+  }
 
-            const data = await res.json();
-            const list = data.students || [];
-
-            this.students = list.map(s => ({
-                student_id: s.user_id,           // 🔥 FIXED
-                full_name: s.full_name || "",
-                semester: s.year_sem_name || "-", // 🔥 FIXED
-                email: s.email || "",
-                is_active: s.is_active ?? true,
-                created_at: s.created_at 
-    ? new Date(s.created_at).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
-      })
-    : "-"
-            }));
-
-            this.filtered = [...this.students];
-            this.render();
-
-        } catch (err) {
-            console.error(err);
-            this.renderEmpty("Failed to load students");
-        }
-    }
-
-    applyFilters() {
-
-        const searchVal = (this.search?.value || "").toLowerCase();
-        const semVal = this.semFilter?.value || "all";
-
-        this.filtered = this.students.filter(s => {
-
-            const matchSearch =
-                (s.full_name || "").toLowerCase().includes(searchVal) ||
-                (s.student_id || "").toLowerCase().includes(searchVal) ||
-                (s.email || "").toLowerCase().includes(searchVal);
-
-            const matchSem =
-                semVal === "all" || s.semester == semVal;
-
-            return matchSearch && matchSem;
-        });
-
-        this.render();
-    }
-
-    render() {
-
-        if (!this.filtered.length) {
-            this.renderEmpty("No students found");
-            return;
-        }
-
-        this.count && (this.count.innerText = this.filtered.length);
-        this.tbody.innerHTML = "";
-
-        this.filtered.forEach(student => {
-
-            this.tbody.appendChild(this.renderRow(student));
-
-            if (this.expandedId === student.student_id)
-                this.tbody.appendChild(this.renderExpanded(student));
-
-        });
-    }
-
-    renderEmpty(message) {
-        this.tbody.innerHTML = `
+  renderEmpty(message) {
+    this.tbody.innerHTML = `
             <tr>
                 <td colspan="7" class="empty-state">${message}</td>
             </tr>`;
-        this.count && (this.count.innerText = 0);
-    }
+    this.count && (this.count.innerText = 0);
+  }
 
-    renderRow(student) {
+  renderRow(student) {
+    const tr = document.createElement("tr");
 
-        const tr = document.createElement("tr");
-
-        tr.innerHTML = `
+    tr.innerHTML = `
             <td>
                 <input type="checkbox"
                     class="row-checkbox"
@@ -194,11 +300,10 @@ class StudentsManager {
             </td>
         `;
 
-        return tr;
-    }
+    return tr;
+  }
 
-    renderExpanded(student) {
-
+  renderExpanded(student) {
     const tr = document.createElement("tr");
     tr.className = "student-details-row";
 
@@ -226,8 +331,8 @@ class StudentsManager {
                     </div>
 
                     <div class="detail-item">
-                        <span>Department</span>
-                        <strong>${student.department_key || "Department Assigned"}</strong>
+                        <span>Department Name</span>
+                        <strong>${student.department_name}</strong>
                     </div>
 
                     <div class="detail-item">
@@ -263,9 +368,13 @@ class StudentsManager {
                 <div class="details-divider"></div>
 
                 <div class="details-actions">
-                    <button class="pill-btn edit-btn">Edit Student</button>
+                    <button class="pill-btn edit-btn" data-id="${student.student_id}">
+  Edit Student
+</button>
                     <button class="pill-btn">Change Password</button>
-                    <button class="pill-btn delete-btn">Delete Student</button>
+                    <button class="pill-btn delete-btn" data-id="${student.student_id}">
+  Delete Student
+</button>
                 </div>
 
             </div>
@@ -274,61 +383,67 @@ class StudentsManager {
     `;
 
     return tr;
-}
+  }
 
-    toggleExpand(id) {
-        this.expandedId = this.expandedId === id ? null : id;
-        this.render();
+  toggleExpand(id) {
+    if (this.expandedId === id) {
+      this.expandedId = null;
+    } else {
+      this.expandedId = id;
     }
 
-    async toggleStatus(id, input) {
+    this.render();
 
-        try {
+    // Apply arrow rotation AFTER render
+    setTimeout(() => {
+      document.querySelectorAll(".expand-toggle").forEach((btn) => {
+        if (btn.dataset.id === this.expandedId) btn.classList.add("active");
+        else btn.classList.remove("active");
+      });
+    }, 0);
+  }
 
-            const res = await authFetch(`${API}/admin/toggle-student`, {
-                method: "PUT",
-                body: JSON.stringify({ student_id: id })
-            });
+  async toggleStatus(id, input) {
+    try {
+      const res = await authFetch(`${API}/admin/toggle-student`, {
+        method: "PUT",
+        body: JSON.stringify({ student_id: id }),
+      });
 
-            const data = await res.json();
+      const data = await res.json();
 
-            if (!res.ok) throw new Error(data.msg);
+      if (!res.ok) throw new Error(data.msg);
 
-            const student = this.students.find(s => s.student_id === id);
-            if (student) student.is_active = data.is_active;
+      const student = this.students.find((s) => s.student_id === id);
+      if (student) student.is_active = data.is_active;
 
-            this.render();
-
-        } catch (err) {
-            console.error(err);
-            showToast("Failed to update status", "error");
-        }
+      this.render();
+    } catch (err) {
+      console.error(err);
+      showToast("Failed to update status", "error");
     }
+  }
 
-    async promoteSelected() {
+  async promoteSelected() {
+    if (!this.selected.size) return showToast("Select students first", "info");
 
-        if (!this.selected.size)
-            return showToast("Select students first", "info");
+    try {
+      const res = await authFetch(`${API}/admin/promote-students`, {
+        method: "POST",
+        body: JSON.stringify({ ids: [...this.selected] }),
+      });
 
-        try {
+      if (!res.ok) throw new Error();
 
-            const res = await authFetch(`${API}/admin/promote-students`, {
-                method: "POST",
-                body: JSON.stringify({ ids: [...this.selected] })
-            });
-
-            if (!res.ok) throw new Error();
-
-            showToast("Students promoted");
-            this.selected.clear();
-            await this.loadStudents();
-
-        } catch {
-            showToast("Promotion failed", "error");
-        }
+      showToast("Students promoted");
+      this.selected.clear();
+      await this.loadStudents();
+    } catch {
+      showToast("Promotion failed", "error");
     }
+  }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-    window.studentsManager = new StudentsManager();
+  window.studentsManager = new StudentsManager();
 });
