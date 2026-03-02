@@ -172,43 +172,28 @@ if (miniThemeBtn) {
 
 // profile.js (GLOBAL)
 async function loadProfile() {
-
   try {
-
     const res = await authFetch(`${API}/auth/me`);
-
     if (!res.ok) throw new Error();
 
     const user = await res.json();
 
-    // ✅ Store globally (FULL USER)
-    window.currentUser = user;
+    const profileNameEl = document.getElementById("profileName");
+    const avatarEl = document.querySelector(".profile-avatar");
 
-    // ✅ Store globally (DEPARTMENT ONLY)
-    window.currentDepartment = user.department_key;
 
-    // Profile name
-    const nameEl = document.getElementById("profileName");
-    if (nameEl) nameEl.innerText = user.full_name;
-
-    // Profile role
-    const roleEl = document.getElementById("profileRole");
-    if (roleEl) roleEl.innerText = user.role;
-
-    // Department label (GLOBAL)
-    const deptEl = document.getElementById("departmentLabel");
-    if (deptEl && user.department_key) {
-      deptEl.innerText = `Department: ${user.department_key}`;
+    if (profileNameEl) {
+      profileNameEl.innerText = user.full_name;
     }
 
-  }
-  catch {
-
-    clearAuth();
+    if (avatarEl) {
+      avatarEl.textContent = user.full_name?.[0]?.toUpperCase() || "M";
+    }
+  } catch (err) {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("refresh_token");
     window.location.href = "/index.html";
-
   }
-
 }
 
 function applyPageHeader() {
@@ -314,10 +299,7 @@ async function authFetch(url, options = {}) {
     options.headers["Authorization"] = `Bearer ${token}`;
   }
 
-  return fetch(url, {
-    ...options,
-    cache: "no-store"
-  });
+  return fetch(url, options);
 }
 
 
