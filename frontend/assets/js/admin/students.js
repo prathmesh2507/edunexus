@@ -360,6 +360,7 @@ class StudentsManager {
 
           <div class="details-actions">
             <button class="pill-btn edit-btn" data-id="${student.student_id}">Edit Student</button>
+            <button class="pill-btn change-password-btn" data-id="${student.student_id}">Change Password</button>
             <button class="pill-btn delete-btn" data-id="${student.student_id}">Delete Student</button>
           </div>
         </div>
