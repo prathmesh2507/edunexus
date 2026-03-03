@@ -26,18 +26,16 @@ class StudentsManager {
   }
 
   bindEvents() {
-
     /* ================= SEARCH & FILTER ================= */
     this.search?.addEventListener("input", () => this.applyFilters());
     this.semFilter?.addEventListener("change", () => this.applyFilters());
     this.promoteBtn?.addEventListener("click", () => this.promoteSelected());
 
     /* ================= ADD BUTTON ================= */
-    document.getElementById("btnAddStudent")
-      ?.addEventListener("click", () => {
-        document.getElementById("addStudentForm")?.reset();
-        openModal("addStudentModal");
-      });
+    document.getElementById("btnAddStudent")?.addEventListener("click", () => {
+      document.getElementById("addStudentForm")?.reset();
+      openModal("addStudentModal");
+    });
 
     /* ================= PASSWORD TOGGLE ================= */
     const toggleBtn = document.getElementById("togglePassword");
@@ -53,7 +51,6 @@ class StudentsManager {
 
     /* ================= TABLE EVENTS ================= */
     this.tbody?.addEventListener("click", async (e) => {
-
       /* ===== EXPAND ===== */
       const expandBtn = e.target.closest(".expand-toggle");
       if (expandBtn) {
@@ -64,14 +61,13 @@ class StudentsManager {
       /* ===== EDIT ===== */
       const editBtn = e.target.closest(".edit-btn");
       if (editBtn) {
-
         const id = editBtn.dataset.id;
-        const student = this.students.find(s => s.student_id === id);
+        const student = this.students.find((s) => s.student_id === id);
 
         document.getElementById("editStudentId").value = id;
         document.getElementById("editStudentName").value = student.full_name;
         document.getElementById("editStudentEmail").value = student.email;
-        document.getElementById("editStudentYear").value = student.semester;
+        document.getElementById("editStudentYear").value = student.year_sem_id;
 
         openModal("editStudentModal");
         return;
@@ -80,13 +76,12 @@ class StudentsManager {
       /* ===== DELETE ===== */
       const deleteBtn = e.target.closest(".delete-btn");
       if (deleteBtn) {
-
         const id = deleteBtn.dataset.id;
         if (!confirm("Delete this student?")) return;
 
         try {
           const res = await authFetch(`${API}/admin/students/${id}`, {
-            method: "DELETE"
+            method: "DELETE",
           });
 
           if (!res.ok) throw new Error();
@@ -105,24 +100,25 @@ class StudentsManager {
         this.toggleStatus(toggle.dataset.id);
         return;
       }
-
     });
 
     /* ================= ADD FORM ================= */
-    document.getElementById("addStudentForm")
+    document
+      .getElementById("addStudentForm")
       ?.addEventListener("submit", async (e) => {
-
         e.preventDefault();
 
         const full_name = document.getElementById("studentName").value.trim();
         const email = document.getElementById("studentEmail").value.trim();
-        const year_sem_name = document.getElementById("studentYear").value;
-        const passwordInput = document.getElementById("studentPassword").value.trim();
+        const year_sem_id = document.getElementById("studentYear").value;
+        const passwordInput = document
+          .getElementById("studentPassword")
+          .value.trim();
 
         const payload = {
           full_name,
           email,
-          year_sem_name
+          year_sem_id,
         };
 
         if (passwordInput) {
@@ -132,7 +128,7 @@ class StudentsManager {
         try {
           const res = await authFetch(`${API}/admin/create-student`, {
             method: "POST",
-            body: JSON.stringify(payload)
+            body: JSON.stringify(payload),
           });
 
           const data = await res.json();
@@ -142,22 +138,23 @@ class StudentsManager {
           closeModal("addStudentModal");
           e.target.reset();
           await this.loadStudents();
-
         } catch (err) {
           showToast(err.message || "Failed", "error");
         }
       });
 
     /* ================= EDIT FORM ================= */
-    document.getElementById("editStudentForm")
+    document
+      .getElementById("editStudentForm")
       ?.addEventListener("submit", async (e) => {
-
         e.preventDefault();
 
         const id = document.getElementById("editStudentId").value;
-        const full_name = document.getElementById("editStudentName").value.trim();
+        const full_name = document
+          .getElementById("editStudentName")
+          .value.trim();
         const email = document.getElementById("editStudentEmail").value.trim();
-        const year_sem_name = document.getElementById("editStudentYear").value;
+        const year_sem_id = document.getElementById("editStudentYear").value;
 
         try {
           const res = await authFetch(`${API}/admin/students/${id}`, {
@@ -165,8 +162,8 @@ class StudentsManager {
             body: JSON.stringify({
               full_name,
               email,
-              year_sem_name
-            })
+              year_sem_id,
+            }),
           });
 
           const data = await res.json();
@@ -175,7 +172,6 @@ class StudentsManager {
           showToast("Student updated", "success");
           closeModal("editStudentModal");
           await this.loadStudents();
-
         } catch (err) {
           showToast(err.message || "Update failed", "error");
         }
@@ -184,17 +180,30 @@ class StudentsManager {
 
   /* ================= LOAD STUDENTS ================= */
   async loadStudents() {
-    try {
-      const res = await authFetch(`${API}/admin/students`);
-      if (!res.ok) throw new Error("Load failed");
+  try {
+    const res = await authFetch(`${API}/admin/students`);
+    if (!res.ok) throw new Error("Load failed");
 
-      const data = await res.json();
-      const list = data.students || [];
+    const data = await res.json();
 
-      this.students = list.map((s) => ({
+    const list = data.students || [];
+    const yearsSems = data.years_sems || []; // ✅ FIX
+
+    // Populate dropdowns
+    this.populateYearDropdowns(yearsSems);
+
+    this.students = list.map((s) => {
+
+      // Find matching year/sem
+      const yearSem = yearsSems.find(
+        (y) => y._id === s.year_sem_id
+      );
+
+      return {
         student_id: s.user_id,
         full_name: s.full_name || "",
-        semester: s.year_sem_name || "-",
+        semester: yearSem ? yearSem.name : "-",
+        year_sem_id: s.year_sem_id, // store for edit
         email: s.email || "",
         department_name: s.department_name || "Unknown",
         is_active: s.is_active ?? true,
@@ -204,14 +213,41 @@ class StudentsManager {
               month: "short",
               year: "numeric",
             })
-          : "-"
-      }));
+          : "-",
+      };
+    });
 
-      this.filtered = [...this.students];
-      this.render();
-    } catch (err) {
-      console.error(err);
-      this.renderEmpty("Failed to load students");
+    this.filtered = [...this.students];
+    this.render();
+
+  } catch (err) {
+    console.error(err);
+    this.renderEmpty("Failed to load students");
+  }
+}
+
+  // 🔥 ADD THIS METHOD RIGHT HERE
+  populateYearDropdowns(yearsSems) {
+    const addSelect = document.getElementById("studentYear");
+    const editSelect = document.getElementById("editStudentYear");
+    const filterSelect = document.getElementById("yearFilter");
+
+    if (!yearsSems.length) return;
+
+    const options = yearsSems
+      .map(
+        (y) =>
+          `<option value="${y._id}">
+      ${y.name} (${y.type})
+   </option>`,
+      )
+      .join("");
+
+    if (addSelect) addSelect.innerHTML = options;
+    if (editSelect) editSelect.innerHTML = options;
+
+    if (filterSelect) {
+      filterSelect.innerHTML = `<option value="all">All</option>` + options;
     }
   }
 
@@ -225,7 +261,7 @@ class StudentsManager {
         s.student_id.toLowerCase().includes(searchVal) ||
         s.email.toLowerCase().includes(searchVal);
 
-      const matchSem = semVal === "all" || s.semester == semVal;
+      const matchSem = semVal === "all" || s.year_sem_id === semVal;
 
       return matchSearch && matchSem;
     });
@@ -334,38 +370,37 @@ class StudentsManager {
   }
 
   toggleExpand(id) {
+    if (this.expandedId === id) {
+      this.expandedId = null;
+    } else {
+      this.expandedId = id;
+    }
 
-  if (this.expandedId === id) {
-    this.expandedId = null;
-  } else {
-    this.expandedId = id;
+    this.render();
+
+    // Apply arrow rotation AFTER render
+    setTimeout(() => {
+      document.querySelectorAll(".expand-toggle").forEach((btn) => {
+        if (btn.dataset.id === this.expandedId) {
+          btn.classList.add("active");
+        } else {
+          btn.classList.remove("active");
+        }
+      });
+    }, 0);
   }
-
-  this.render();
-
-  // Apply arrow rotation AFTER render
-  setTimeout(() => {
-    document.querySelectorAll(".expand-toggle").forEach((btn) => {
-      if (btn.dataset.id === this.expandedId) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
-    });
-  }, 0);
-}
 
   async toggleStatus(id) {
     try {
       const res = await authFetch(`${API}/admin/toggle-student`, {
         method: "PUT",
-        body: JSON.stringify({ student_id: id })
+        body: JSON.stringify({ student_id: id }),
       });
 
       const data = await res.json();
       if (!res.ok) throw new Error(data.msg);
 
-      const student = this.students.find(s => s.student_id === id);
+      const student = this.students.find((s) => s.student_id === id);
       if (student) student.is_active = data.is_active;
 
       this.render();

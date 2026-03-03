@@ -274,11 +274,17 @@ def create_student():
     full_name = data.get("full_name")
     email = data.get("email")
     password = data.get("password", "changeme123")  # default password
-    year_sem_name = data.get("year_sem_name")
+    year_sem_id = data.get("year_sem_id")
     department_key = resolve_department_key_from_request(data, admin_user_id)
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
+    
+    if not mongo.db.years_sems.find_one({
+        "_id": ObjectId(year_sem_id),
+        "department_key": department_key
+    }):
+        return jsonify({"msg": "Invalid semester/year"}), 400
 
     # check unique email
     if mongo.db.users.find_one({"email": email}):
@@ -294,7 +300,7 @@ def create_student():
         "password": hashed_pw,
         "role": "Student",
         "department_key": department_key,
-        "year_sem_name": year_sem_name,
+        "year_sem_id": ObjectId(year_sem_id),
         "created_at": datetime.utcnow(),
         "is_active": True
     }
@@ -566,31 +572,48 @@ def get_students():
                 "user_id": 1,
                 "full_name": 1,
                 "email": 1,
-                "year_sem_name": 1,
+                "year_sem_id": 1,      # 🔥 CHANGE HERE
                 "is_active": 1,
                 "created_at": 1,
-                "department_key": 1   # 🔥 IMPORTANT
+                "department_key": 1
             }
         )
     )
 
+    # Get department years/sems
+    years_sems = list(
+        mongo.db.years_sems.find(
+            {"department_key": dept_key},
+            {"_id": 1, "name": 1, "type": 1}
+        )
+    )
+
+    # Convert ObjectId to string
+    for ys in years_sems:
+        ys["_id"] = str(ys["_id"])
+
+    # Attach department name
+    dept = mongo.db.departments.find_one(
+        {"department_key": dept_key},
+        {"_id": 0, "name": 1}
+    )
+
+    dept_name = dept.get("name") if dept else "Unknown"
+
     for s in students:
 
-        # Convert datetime
         if s.get("created_at"):
             s["created_at"] = s["created_at"].isoformat()
 
-        # 🔥 Get department name correctly
-        dept = mongo.db.departments.find_one(
-            {"department_key": s.get("department_key")},
-            {"_id": 0, "name": 1}   # your collection uses "name", NOT department_name
-        )
+        if s.get("year_sem_id"):
+            s["year_sem_id"] = str(s["year_sem_id"])
 
-        s["department_name"] = dept.get("name") if dept else "Unknown"
+        s["department_name"] = dept_name
 
     return jsonify({
         "status": "ok",
-        "students": students
+        "students": students,
+        "years_sems": years_sems
     }), 200
 
 @admin_bp.route("/toggle-student", methods=["PUT"])
@@ -641,7 +664,7 @@ def update_student(student_id):
 
     full_name = data.get("full_name")
     email = data.get("email")
-    year_sem_name = data.get("year_sem_name")
+    year_sem_id = data.get("year_sem_id")
 
     student = mongo.db.users.find_one({
         "user_id": student_id,
@@ -660,8 +683,8 @@ def update_student(student_id):
     if email:
         update_fields["email"] = email
 
-    if year_sem_name:
-        update_fields["year_sem_name"] = year_sem_name
+    if year_sem_id:
+        update_fields["year_sem_id"] = ObjectId(year_sem_id)
 
     mongo.db.users.update_one(
         {"user_id": student_id},
