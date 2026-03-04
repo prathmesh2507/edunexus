@@ -717,5 +717,5 @@ def delete_student(student_id):
 
     return jsonify({
         "status": "ok",
-        "msg": "Student deleted"
+        "msg": "Student deleted successfully"
     }), 200
