@@ -693,7 +693,7 @@ def update_student(student_id):
 
     return jsonify({
         "status": "ok",
-        "msg": "Student updated"
+        "msg": "Student updated successfully"
     }), 200
     
 @admin_bp.route("/students/<student_id>", methods=["DELETE"])
