@@ -574,3 +574,11 @@
   transition: max-height 0.35s ease, opacity 0.25s ease, transform 0.25s ease;
 }
 
+/* OPEN STATE */
+.expand-row.open .admin-expand-wrap {
+  max-height: 500px; /* enough for content */
+  opacity: 1;
+  transform: translateY(0);
+}
+
+
