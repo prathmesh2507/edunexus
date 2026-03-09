@@ -592,4 +592,8 @@
     transform 0.25s ease;
 }
 
-
+.expand-row.open .admin-expand-wrap {
+  max-height: 600px;
+  opacity: 1;
+  transform: translateY(0);
+}
