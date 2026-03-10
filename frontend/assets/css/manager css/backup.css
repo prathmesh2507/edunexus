@@ -285,4 +285,11 @@ input[type="file"]::file-selector-button:hover {
   display: flex;
 }
 
-
+.modal {
+  background: #111;
+  padding: 24px 32px;
+  border-radius: 12px;
+  text-align: center;
+  color: #fff;
+  box-shadow: 0 0 40px rgba(0,0,0,0.6);
+}
