@@ -370,12 +370,7 @@ class StudentsManager {
     return tr;
   }
 
-  toggleExpand(id) {
-    if (this.expandedId === id) {
-      this.expandedId = null;
-    } else {
-      this.expandedId = id;
-    }
+  
 
     this.render();
 
