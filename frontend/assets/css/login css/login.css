@@ -294,3 +294,9 @@ input:active {
   box-shadow: none !important;
 }
 
+input:-webkit-autofill,
+input:-webkit-autofill:focus {
+  box-shadow: 0 0 0px 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #111827 !important;
+}
+
