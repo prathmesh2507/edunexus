@@ -287,4 +287,10 @@ footer {
   color: #e5e7eb;
 }
 
+/* REMOVE CHROME OUTLINES */
+input:focus,
+input:active {
+  outline: none !important;
+  box-shadow: none !important;
+}
 
