@@ -300,3 +300,7 @@ input:-webkit-autofill:focus {
   -webkit-text-fill-color: #111827 !important;
 }
 
+input::-webkit-focus-inner {
+  border: 0 !important;
+  padding: 0 !important;
+}
