@@ -287,20 +287,4 @@ footer {
   color: #e5e7eb;
 }
 
-/* REMOVE CHROME OUTLINES */
-input:focus,
-input:active {
-  outline: none !important;
-  box-shadow: none !important;
-}
 
-input:-webkit-autofill,
-input:-webkit-autofill:focus {
-  box-shadow: 0 0 0px 1000px #ffffff inset !important;
-  -webkit-text-fill-color: #111827 !important;
-}
-
-input::-webkit-focus-inner {
-  border: 0 !important;
-  padding: 0 !important;
-}
