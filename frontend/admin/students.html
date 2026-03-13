@@ -225,6 +225,42 @@
   </div>
 </div>
 
+<!-- CHANGE PASSWORD -->
+<div id="changePasswordModal" class="modal-backdrop">
+  <div class="modal-card premium-modal">
+
+    <div class="modal-header">
+      <div>
+        <h3>Change Student Password</h3>
+        <p class="modal-subtitle">Reset student's password</p>
+      </div>
+      <button class="modal-close" data-close-modal="changePasswordModal">×</button>
+    </div>
+
+    <form id="changePasswordForm" class="modal-form">
+
+      <input type="hidden" id="changePasswordStudentId">
+
+      <div class="form-group">
+        <label>New Password</label>
+        <input id="newStudentPassword" type="password" required>
+      </div>
+
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="changePasswordModal">
+          Cancel
+        </button>
+
+        <button type="submit" class="btn-gold">
+          Update Password
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+</div>
+
   <!-- TOAST -->
   <div id="toastContainer"></div>
 
