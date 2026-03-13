@@ -1023,3 +1023,11 @@ table {
   border-left: 4px solid var(--info);
 }
 
+.toast-close {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
