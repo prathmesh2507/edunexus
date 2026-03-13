@@ -1031,3 +1031,7 @@ table {
   cursor: pointer;
 }
 
+.toast-close:hover {
+  color: var(--gold);
+}
+
