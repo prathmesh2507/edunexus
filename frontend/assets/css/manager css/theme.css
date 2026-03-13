@@ -1023,25 +1023,3 @@ table {
   border-left: 4px solid var(--info);
 }
 
-.toast-close {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-.toast-close:hover {
-  color: var(--gold);
-}
-
-@keyframes toastSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(15px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
