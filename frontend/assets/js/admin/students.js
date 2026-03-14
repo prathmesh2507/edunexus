@@ -489,6 +489,4 @@ class StudentsManager {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-  window.studentsManager = new StudentsManager();
-});
+
