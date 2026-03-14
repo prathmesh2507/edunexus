@@ -719,3 +719,42 @@ def delete_student(student_id):
         "status": "ok",
         "msg": "Student deleted successfully"
     }), 200
+
+@admin_bp.route("/change-student-password", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def change_student_password():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    data = request.get_json()
+
+    student_id = data.get("student_id")
+    password = data.get("password")
+
+    if not student_id or not password:
+        return jsonify({"msg":"Missing fields"}),400
+
+    student = mongo.db.users.find_one({
+        "user_id":student_id,
+        "role":"Student",
+        "department_key":dept_key
+    })
+
+    if not student:
+        return jsonify({"msg":"Student not found"}),404
+
+    hashed = hash_password(password)
+
+    mongo.db.users.update_one(
+        {"user_id":student_id},
+        {"$set":{"password":hashed}}
+    )
+
+    return jsonify({
+        "status":"ok",
+        "msg":"Password updated"
+    }),200

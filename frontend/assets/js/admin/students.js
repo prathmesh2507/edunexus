@@ -94,11 +94,37 @@ class StudentsManager {
         return;
       }
 
+      /* ===== CHANGE PASSWORD ===== */
+      const passBtn = e.target.closest(".change-password-btn");
+      if (passBtn) {
+        const id = passBtn.dataset.id;
+
+        document.getElementById("changePasswordStudentId").value = id;
+
+        openModal("changePasswordModal");
+        return;
+      }
+
       /* ===== TOGGLE STATUS ===== */
       const toggle = e.target.closest(".status-toggle");
       if (toggle) {
         this.toggleStatus(toggle.dataset.id);
         return;
+      }
+    });
+
+    /* ===== CHECKBOX SELECTION ===== */
+
+    this.tbody?.addEventListener("change", (e) => {
+      const checkbox = e.target.closest(".row-checkbox");
+      if (!checkbox) return;
+
+      const id = checkbox.dataset.id;
+
+      if (checkbox.checked) {
+        this.selected.add(id);
+      } else {
+        this.selected.delete(id);
       }
     });
 
@@ -176,55 +202,80 @@ class StudentsManager {
           showToast(err.message || "Update failed", "error");
         }
       });
+
+    /* ================= CHANGE PASSWORD ================= */
+
+    document
+      .getElementById("changePasswordForm")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const id = document.getElementById("changePasswordStudentId").value;
+        const password = document.getElementById("newStudentPassword").value;
+
+        try {
+          const res = await authFetch(`${API}/admin/change-student-password`, {
+            method: "PUT",
+            body: JSON.stringify({
+              student_id: id,
+              password: password,
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg);
+
+          showToast("Password updated", "success");
+          closeModal("changePasswordModal");
+        } catch (err) {
+          showToast(err.message || "Failed", "error");
+        }
+      });
   }
 
   /* ================= LOAD STUDENTS ================= */
   async loadStudents() {
-  try {
-    const res = await authFetch(`${API}/admin/students`);
-    if (!res.ok) throw new Error("Load failed");
+    try {
+      const res = await authFetch(`${API}/admin/students`);
+      if (!res.ok) throw new Error("Load failed");
 
-    const data = await res.json();
+      const data = await res.json();
 
-    const list = data.students || [];
-    const yearsSems = data.years_sems || []; // ✅ FIX
+      const list = data.students || [];
+      const yearsSems = data.years_sems || []; // ✅ FIX
 
-    // Populate dropdowns
-    this.populateYearDropdowns(yearsSems);
+      // Populate dropdowns
+      this.populateYearDropdowns(yearsSems);
 
-    this.students = list.map((s) => {
+      this.students = list.map((s) => {
+        // Find matching year/sem
+        const yearSem = yearsSems.find((y) => y._id === s.year_sem_id);
 
-      // Find matching year/sem
-      const yearSem = yearsSems.find(
-        (y) => y._id === s.year_sem_id
-      );
+        return {
+          student_id: s.user_id,
+          full_name: s.full_name || "",
+          semester: yearSem ? yearSem.name : "-",
+          year_sem_id: s.year_sem_id, // store for edit
+          email: s.email || "",
+          department_name: s.department_name || "Unknown",
+          is_active: s.is_active ?? true,
+          created_at: s.created_at
+            ? new Date(s.created_at).toLocaleDateString("en-IN", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              })
+            : "-",
+        };
+      });
 
-      return {
-        student_id: s.user_id,
-        full_name: s.full_name || "",
-        semester: yearSem ? yearSem.name : "-",
-        year_sem_id: s.year_sem_id, // store for edit
-        email: s.email || "",
-        department_name: s.department_name || "Unknown",
-        is_active: s.is_active ?? true,
-        created_at: s.created_at
-          ? new Date(s.created_at).toLocaleDateString("en-IN", {
-              day: "2-digit",
-              month: "short",
-              year: "numeric",
-            })
-          : "-",
-      };
-    });
-
-    this.filtered = [...this.students];
-    this.render();
-
-  } catch (err) {
-    console.error(err);
-    this.renderEmpty("Failed to load students");
+      this.filtered = [...this.students];
+      this.render();
+    } catch (err) {
+      console.error(err);
+      this.renderEmpty("Failed to load students");
+    }
   }
-}
 
   // 🔥 ADD THIS METHOD RIGHT HERE
   populateYearDropdowns(yearsSems) {
@@ -300,8 +351,9 @@ class StudentsManager {
     tr.innerHTML = `
       <td>
         <input type="checkbox"
-          class="row-checkbox"
-          data-id="${student.student_id}">
+  class="row-checkbox"
+  data-id="${student.student_id}"
+  ${this.selected.has(student.student_id) ? "checked" : ""}>
       </td>
 
       <td>
@@ -411,7 +463,29 @@ class StudentsManager {
   }
 
   async promoteSelected() {
-    showToast("Select students feature ready", "info");
+    if (!this.selected.size) {
+      showToast("Select students first", "info");
+      return;
+    }
+
+    try {
+      const res = await authFetch(`${API}/admin/promote-students`, {
+        method: "POST",
+        body: JSON.stringify({
+          ids: [...this.selected],
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.msg);
+
+      showToast(data.msg, "success");
+
+      this.selected.clear();
+      await this.loadStudents();
+    } catch (err) {
+      showToast(err.message || "Promotion failed", "error");
+    }
   }
 }
 
