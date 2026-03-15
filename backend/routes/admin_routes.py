@@ -411,6 +411,16 @@ def promote_students():
 
     modified_count = 0
 
+    # Get department semesters sorted
+    semesters = list(
+        mongo.db.years_sems.find(
+            {"department_key": dept_key},
+            {"_id": 1, "name": 1}
+        )
+    )
+
+    semesters.sort(key=lambda x: x["name"])
+
     for student_id in ids:
 
         student = mongo.db.users.find_one({
@@ -422,22 +432,27 @@ def promote_students():
         if not student:
             continue
 
-        current_year = student.get("year_sem_name")
+        current_id = student.get("year_sem_id")
 
-        # Simple numeric promotion logic
-        try:
-            next_year = str(int(current_year) + 1)
-        except:
+        # Find index
+        current_index = next(
+            (i for i, s in enumerate(semesters) if s["_id"] == current_id),
+            None
+        )
+
+        if current_index is None:
             continue
 
-        # Stop at 4th year
-        if int(current_year) >= 4:
+        # If already last semester
+        if current_index + 1 >= len(semesters):
             continue
+
+        next_sem = semesters[current_index + 1]["_id"]
 
         mongo.db.users.update_one(
             {"user_id": student_id},
             {"$set": {
-                "year_sem_name": next_year,
+                "year_sem_id": next_sem,
                 "updated_at": datetime.utcnow()
             }}
         )
@@ -448,7 +463,6 @@ def promote_students():
         "status": "ok",
         "msg": f"Promoted {modified_count} students"
     }), 200
-
 # -------------------------
 # Reports / Export (PDF if available)
 # -------------------------
