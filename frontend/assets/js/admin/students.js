@@ -234,26 +234,6 @@ class StudentsManager {
 
     /* ================= Tile Click Filter ================= */
     document.addEventListener("click", (e) => {
-      document.addEventListener("click", (e) => {
-        const tile = e.target.closest(".semester-tile");
-        if (!tile) return;
-
-        const id = tile.dataset.id;
-
-        document
-          .querySelectorAll(".semester-tile")
-          .forEach((t) => t.classList.remove("active"));
-
-        tile.classList.add("active");
-
-        if (id === "all") {
-          this.filtered = [...this.students];
-        } else {
-          this.filtered = this.students.filter((s) => s.year_sem_id === id);
-        }
-
-        this.render();
-      });
       const tile = e.target.closest(".semester-tile");
       if (!tile) return;
 
