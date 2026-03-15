@@ -565,69 +565,65 @@
 }
 
 /* =========================
-   SEMESTER FILTER TILES
+   SEMESTER FILTER CARDS
 ========================= */
 
 .semester-tiles{
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
-  gap:12px;
-  margin-top:14px;
-  margin-bottom:6px;
+  grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+  gap:14px;
+  margin:16px 0 8px 0;
 }
 
-/* tile card */
+/* use SAME card design as dashboard */
 .semester-tile{
   position:relative;
-  padding:14px 16px;
+  padding:18px 20px;
 
-  border-radius:16px;
+  border-radius:var(--radius-lg);
 
-  background:radial-gradient(
-      circle at top left,
-      rgba(212,175,55,0.12),
-      rgba(0,0,0,0.35)
-  );
+  background:var(--card-bg);
 
-  border:1px solid rgba(212,175,55,0.25);
+  border:1px solid var(--card-border);
+
+  box-shadow:var(--shadow-soft);
 
   cursor:pointer;
 
   transition:all .25s ease;
 }
 
-/* hover */
 .semester-tile:hover{
-  transform:translateY(-2px);
+  transform:translateY(-3px);
   border-color:var(--gold-soft);
-  box-shadow:0 0 14px rgba(216,184,119,0.35);
+  box-shadow:0 0 20px rgba(216,184,119,0.35);
 }
 
-/* active tile */
 .semester-tile.active{
   border-color:var(--gold);
-  box-shadow:0 0 18px rgba(216,184,119,0.45);
+  box-shadow:0 0 25px rgba(216,184,119,0.45);
 }
 
 /* label */
 .semester-tile h4{
-  font-size:.78rem;
+  font-size:.8rem;
   color:var(--text-muted);
-  margin-bottom:4px;
 }
 
 /* number */
 .semester-tile span{
-  font-size:1.4rem;
+  font-size:1.5rem;
   font-weight:600;
+  margin-top:4px;
+  display:block;
 }
 
-/* subtle gold bottom bar */
+/* same gold bar as dashboard stat cards */
 .semester-tile::after{
   content:"";
   position:absolute;
-  left:12px;
-  right:12px;
+  left:14px;
+  right:14px;
   bottom:0;
   height:2px;
   background:linear-gradient(
@@ -635,7 +631,6 @@
     var(--gold),
     var(--gold-soft)
   );
-  opacity:.7;
 }
 
 /* consistent page spacing */
