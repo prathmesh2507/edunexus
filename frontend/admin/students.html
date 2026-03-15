@@ -1,283 +1,287 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>Students Management | EduNexus</title>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <head>
+    <meta charset="UTF-8" />
+    <title>Students Management | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 
-  <!-- GLOBAL STYLES -->
-  <link rel="stylesheet" href="/assets/css/admin/theme.css" />
-  <link rel="stylesheet" href="/assets/css/admin/admin.css" />
-  <link rel="stylesheet" href="/assets/css/admin/students.css" />
+    <!-- GLOBAL STYLES -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/students.css" />
 
-  <script src="https://unpkg.com/@phosphor-icons/web"></script>
-</head>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
 
-<body>
+  <body>
+    <div id="layout-root"></div>
 
-  <div id="layout-root"></div>
+    <main class="main-content">
+      <div class="page-container">
+        <div class="page-stack">
+          <!-- HERO -->
+          <div class="card section-hero fade-in">
+            <div class="hero-left">
+              <div class="dept-pill">Students • Management</div>
+              <h2>Manage Students</h2>
+              <p>Organize students, promotions, and academic progress.</p>
+            </div>
 
-  <main class="main-content">
-    <div class="page-container">
-    <div class="page-stack">
+            <div class="hero-actions">
+              <button id="btnAddStudent" class="btn-gold">
+                <i class="ph ph-user-plus"></i>
+                <span>Add Student</span>
+              </button>
+            </div>
+          </div>
 
-      <!-- HERO -->
-      <div class="card section-hero fade-in">
-        <div class="hero-left">
-          <div class="dept-pill">Students • Management</div>
-          <h2>Manage Students</h2>
-          <p>
-            Organize students, promotions, and academic progress.
-          </p>
+          <!-- SEMESTER TILES -->
+          <div class="semester-tiles fade-in" id="semesterTiles"></div>
+
+          <!-- TOOLBAR -->
+          <div class="card students-toolbar fade-in">
+            <div class="toolbar-left">
+              <div class="search-container">
+                <input
+                  id="studentSearch"
+                  class="search-input"
+                  placeholder="Search students..."
+                />
+              </div>
+
+              <div class="filter-group">
+                <label class="filter-label">Semester</label>
+                <select id="yearFilter" class="filter-select"></select>
+              </div>
+            </div>
+
+            <div class="toolbar-right">
+              <span class="counter-label">
+                <span id="studentCount">0</span> Students
+              </span>
+
+              <button id="promoteBtn" class="btn-soft">
+                <i class="ph ph-arrow-up"></i>
+                Promote Selected
+              </button>
+            </div>
+          </div>
+
+          <!-- TABLE -->
+          <div class="card students-table-card fade-in">
+            <div class="section-header">
+              <h2 class="section-title">Students Overview</h2>
+            </div>
+
+            <div class="table-wrapper">
+              <div class="table-inner-scroll">
+                <table class="table students-table" id="studentsTable">
+                  <thead>
+                    <tr>
+                      <th style="width: 40px">
+                        <input type="checkbox" id="selectAll" />
+                      </th>
+
+                      <th style="width: 50px"></th>
+
+                      <th>Student ID</th>
+                      <th>Full Name</th>
+                      <th>Semester</th>
+                      <th>Status</th>
+                      <th style="width: 100px">Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody id="studentsTableBody">
+                    <tr>
+                      <td colspan="7" class="empty-state">No students found</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </div>
+      </div>
+    </main>
 
-        <div class="hero-actions">
-          <button id="btnAddStudent" class="btn-gold">
-            <i class="ph ph-user-plus"></i>
-            <span>Add Student</span>
+    <!-- ================= MODALS ================= -->
+
+    <!-- ADD STUDENT -->
+    <div id="addStudentModal" class="modal-backdrop">
+      <div class="modal-card premium-modal">
+        <div class="modal-header">
+          <div>
+            <h3>Create Student Account</h3>
+            <p class="modal-subtitle">Add student to department</p>
+          </div>
+          <button class="modal-close" data-close-modal="addStudentModal">
+            ×
           </button>
         </div>
+
+        <form id="addStudentForm" class="modal-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input id="studentName" required />
+            </div>
+
+            <div class="form-group">
+              <label>Email</label>
+              <input
+                id="studentEmail"
+                type="email"
+                required
+                autocomplete="off"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Password</label>
+
+            <div class="password-wrapper">
+              <input
+                id="studentPassword"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Leave empty for default password"
+              />
+
+              <button type="button" id="togglePassword" class="password-toggle">
+                <i class="ph ph-eye"></i>
+              </button>
+            </div>
+
+            <small class="password-note">
+              Default password: <strong>changeme123</strong>
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label>Semester</label>
+            <select id="studentYear" required></select>
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              data-close-modal="addStudentModal"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn-gold">Create Student</button>
+          </div>
+          <form
+            id="addStudentForm"
+            class="modal-form"
+            autocomplete="off"
+          ></form>
+        </form>
       </div>
+    </div>
 
-      <!-- TOOLBAR -->
-      <div class="card students-toolbar fade-in">
-        <div class="toolbar-left">
-
-          <div class="search-container">
-            <input
-              id="studentSearch"
-              class="search-input"
-              placeholder="Search students..."
-            />
+    <!-- EDIT STUDENT -->
+    <div id="editStudentModal" class="modal-backdrop">
+      <div class="modal-card premium-modal">
+        <div class="modal-header">
+          <div>
+            <h3>Edit Student</h3>
+            <p class="modal-subtitle">Update student information</p>
           </div>
-
-          <div class="filter-group">
-            <label class="filter-label">Semester</label>
-            <select id="yearFilter" class="filter-select">
-            </select>
-          </div>
-        </div>
-
-        <div class="toolbar-right">
-          <span class="counter-label">
-            <span id="studentCount">0</span> Students
-          </span>
-
-          <button id="promoteBtn" class="btn-soft">
-            <i class="ph ph-arrow-up"></i>
-            Promote Selected
+          <button class="modal-close" data-close-modal="editStudentModal">
+            ×
           </button>
         </div>
-      </div>
 
-      <!-- TABLE -->
-      <div class="card students-table-card fade-in">
+        <form id="editStudentForm" class="modal-form">
+          <input type="hidden" id="editStudentId" />
 
-        <div class="section-header">
-          <h2 class="section-title">Students Overview</h2>
-        </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input id="editStudentName" required />
+            </div>
 
-        <div class="table-wrapper">
-          <div class="table-inner-scroll">
-
-            <table class="table students-table" id="studentsTable">
-              <thead>
-                <tr>
-                  <th style="width:40px">
-                    <input type="checkbox" id="selectAll" />
-                  </th>
-
-                  <th style="width:50px"></th>
-
-                  <th>Student ID</th>
-                  <th>Full Name</th>
-                  <th>Semester</th>
-                  <th>Status</th>
-                  <th style="width:100px">Action</th>
-                </tr>
-              </thead>
-
-              <tbody id="studentsTableBody">
-                <tr>
-                  <td colspan="7" class="empty-state">
-                    No students found
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-          </div>
-        </div>
-      </div>
-
-    </div>
-    </div>
-  </main>
-
-  <!-- ================= MODALS ================= -->
-
-  <!-- ADD STUDENT -->
-  <div id="addStudentModal" class="modal-backdrop">
-    <div class="modal-card premium-modal">
-
-      <div class="modal-header">
-        <div>
-          <h3>Create Student Account</h3>
-          <p class="modal-subtitle">Add student to department</p>
-        </div>
-        <button class="modal-close" data-close-modal="addStudentModal">×</button>
-      </div>
-
-      <form id="addStudentForm" class="modal-form">
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Full Name</label>
-            <input id="studentName" required>
+            <div class="form-group">
+              <label>Email</label>
+              <input id="editStudentEmail" type="email" required />
+            </div>
           </div>
 
           <div class="form-group">
-            <label>Email</label>
-            <input id="studentEmail" type="email" required autocomplete="off">
+            <label>Semester</label>
+            <select id="editStudentYear" required></select>
           </div>
-        </div>
 
-        <div class="form-group">
-  <label>Password</label>
-
-  <div class="password-wrapper">
-    <input id="studentPassword"
-           type="password"
-           autocomplete="new-password"
-           placeholder="Leave empty for default password">
-
-    <button type="button"
-            id="togglePassword"
-            class="password-toggle">
-      <i class="ph ph-eye"></i>
-    </button>
-  </div>
-
-  <small class="password-note">
-    Default password: <strong>changeme123</strong>
-  </small>
-</div>
-
-        <div class="form-group">
-          <label>Semester</label>
-          <select id="studentYear" required>
-          </select>
-        </div>
-
-        <div class="form-actions">
-          <button type="button" class="btn-soft" data-close-modal="addStudentModal">Cancel</button>
-          <button type="submit" class="btn-gold">Create Student</button>
-        </div>
-        <form id="addStudentForm" class="modal-form" autocomplete="off"></form>
-      </form>
-    </div>
-  </div>
-
-  <!-- EDIT STUDENT -->
-<div id="editStudentModal" class="modal-backdrop">
-  <div class="modal-card premium-modal">
-
-    <div class="modal-header">
-      <div>
-        <h3>Edit Student</h3>
-        <p class="modal-subtitle">Update student information</p>
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              data-close-modal="editStudentModal"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn-gold">Save Changes</button>
+          </div>
+        </form>
       </div>
-      <button class="modal-close" data-close-modal="editStudentModal">×</button>
     </div>
 
-    <form id="editStudentForm" class="modal-form">
-
-      <input type="hidden" id="editStudentId" />
-
-      <div class="form-row">
-        <div class="form-group">
-          <label>Full Name</label>
-          <input id="editStudentName" required>
+    <!-- CHANGE PASSWORD -->
+    <div id="changePasswordModal" class="modal-backdrop">
+      <div class="modal-card premium-modal">
+        <div class="modal-header">
+          <div>
+            <h3>Change Student Password</h3>
+            <p class="modal-subtitle">Reset student's password</p>
+          </div>
+          <button class="modal-close" data-close-modal="changePasswordModal">
+            ×
+          </button>
         </div>
 
-        <div class="form-group">
-          <label>Email</label>
-          <input id="editStudentEmail" type="email" required>
-        </div>
+        <form id="changePasswordForm" class="modal-form">
+          <input type="hidden" id="changePasswordStudentId" />
+
+          <div class="form-group">
+            <label>New Password</label>
+            <input id="newStudentPassword" type="password" required />
+          </div>
+
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              data-close-modal="changePasswordModal"
+            >
+              Cancel
+            </button>
+
+            <button type="submit" class="btn-gold">Update Password</button>
+          </div>
+        </form>
       </div>
-
-      <div class="form-group">
-        <label>Semester</label>
-        <select id="editStudentYear" required>
-        </select>
-      </div>
-
-      <div class="form-actions">
-        <button type="button" class="btn-soft" data-close-modal="editStudentModal">
-          Cancel
-        </button>
-        <button type="submit" class="btn-gold">
-          Save Changes
-        </button>
-      </div>
-
-    </form>
-  </div>
-</div>
-
-<!-- CHANGE PASSWORD -->
-<div id="changePasswordModal" class="modal-backdrop">
-  <div class="modal-card premium-modal">
-
-    <div class="modal-header">
-      <div>
-        <h3>Change Student Password</h3>
-        <p class="modal-subtitle">Reset student's password</p>
-      </div>
-      <button class="modal-close" data-close-modal="changePasswordModal">×</button>
     </div>
 
-    <form id="changePasswordForm" class="modal-form">
+    <!-- TOAST -->
+    <div id="toastContainer"></div>
 
-      <input type="hidden" id="changePasswordStudentId">
+    <script>
+      window.API = "http://localhost:5000";
+    </script>
 
-      <div class="form-group">
-        <label>New Password</label>
-        <input id="newStudentPassword" type="password" required>
-      </div>
+    <script src="/assets/js/admin/global.js"></script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/students.js"></script>
 
-      <div class="form-actions">
-        <button type="button" class="btn-soft" data-close-modal="changePasswordModal">
-          Cancel
-        </button>
-
-        <button type="submit" class="btn-gold">
-          Update Password
-        </button>
-      </div>
-
-    </form>
-
-  </div>
-</div>
-
-  <!-- TOAST -->
-  <div id="toastContainer"></div>
-
-  <script>
-    window.API = "http://localhost:5000";
-  </script>
-
-  <script src="/assets/js/admin/global.js"></script>
-  <script src="/assets/js/admin/toast.js"></script>
-  <script src="/assets/js/admin/students.js"></script>
-
-  <script>
-    document.addEventListener("DOMContentLoaded", async () => {
-      await loadAdminLayout();
-      await loadProfile();
-    });
-  </script>
-
-</body>
+    <script>
+      document.addEventListener("DOMContentLoaded", async () => {
+        await loadAdminLayout();
+        await loadProfile();
+      });
+    </script>
+  </body>
 </html>
