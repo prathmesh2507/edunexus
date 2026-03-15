@@ -231,6 +231,49 @@ class StudentsManager {
           showToast(err.message || "Failed", "error");
         }
       });
+
+      /* ================= CHANGE PASSWORD ================= */
+      document.addEventListener("click",(e)=>{
+document.addEventListener("click",(e)=>{
+
+  const tile = e.target.closest(".semester-tile");
+  if(!tile) return;
+
+  const id = tile.dataset.id;
+
+  document.querySelectorAll(".semester-tile")
+    .forEach(t=>t.classList.remove("active"));
+
+  tile.classList.add("active");
+
+  if(id === "all"){
+      this.filtered = [...this.students];
+  }else{
+      this.filtered = this.students.filter(s => s.year_sem_id === id);
+  }
+
+  this.render();
+
+});
+  const tile = e.target.closest(".semester-tile");
+  if(!tile) return;
+
+  const id = tile.dataset.id;
+
+  document.querySelectorAll(".semester-tile")
+    .forEach(t=>t.classList.remove("active"));
+
+  tile.classList.add("active");
+
+  if(id === "all"){
+      this.filtered = [...this.students];
+  }else{
+      this.filtered = this.students.filter(s => s.year_sem_id === id);
+  }
+
+  this.render();
+
+});
   }
 
   /* ================= LOAD STUDENTS ================= */
@@ -269,6 +312,7 @@ class StudentsManager {
         };
       });
 
+      this.renderSemesterTiles(yearsSems);
       this.filtered = [...this.students];
       this.render();
     } catch (err) {
@@ -385,6 +429,38 @@ class StudentsManager {
     `;
 
     return tr;
+  }
+
+  renderSemesterTiles(yearsSems) {
+    const container = document.getElementById("semesterTiles");
+
+    if (!container) return;
+
+    const counts = {};
+
+    this.students.forEach((s) => {
+      counts[s.year_sem_id] = (counts[s.year_sem_id] || 0) + 1;
+    });
+
+    let html = `
+  <div class="semester-tile active" data-id="all">
+      <h4>All Students</h4>
+      <span>${this.students.length}</span>
+  </div>
+  `;
+
+    yearsSems.forEach((sem) => {
+      const count = counts[sem._id] || 0;
+
+      html += `
+      <div class="semester-tile" data-id="${sem._id}">
+          <h4>${sem.name}</h4>
+          <span>${count}</span>
+      </div>
+      `;
+    });
+
+    container.innerHTML = html;
   }
 
   renderExpanded(student) {
