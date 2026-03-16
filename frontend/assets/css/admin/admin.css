@@ -533,3 +533,9 @@
   color:#888;
   font-size:12px;
 }
+
+/* Hide dashboard header progress line on other pages */
+
+body:not([data-dashboard="true"]) .header-title::after{
+    display:none;
+}

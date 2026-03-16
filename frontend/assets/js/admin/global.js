@@ -322,3 +322,15 @@ function clearAuth() {
   localStorage.removeItem("ed_refresh");
   localStorage.removeItem("ed_user");
 }
+
+document.addEventListener("DOMContentLoaded", () => {
+
+  const path = window.location.pathname;
+
+  const description = document.getElementById("departmentLabel");
+
+  if (!path.includes("index.html") && description) {
+      description.style.display = "none";
+  }
+
+});
