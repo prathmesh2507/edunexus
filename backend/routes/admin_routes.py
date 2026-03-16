@@ -195,6 +195,17 @@ def assign_teacher():
     # Prevent duplicates
     if mongo.db.teacher_assignments.find_one({"teacher_id": teacher_id, "course_id": course_id}):
         return jsonify({"msg": "Teacher already assigned to this course"}), 400
+    
+    # 🔥 WORKLOAD PROTECTION
+    count = mongo.db.teacher_assignments.count_documents({
+        "teacher_id": teacher_id
+    })
+    
+    if count >= 6:
+        return jsonify({
+        "msg": "Teacher workload exceeded (max 6 courses)"
+    }), 400
+
 
     assignment = {
         "teacher_id": teacher_id,
@@ -950,3 +961,32 @@ def teacher_details(teacher_id):
         }
     }), 200
     
+# -------------------------
+# Teacher Statistics
+# -------------------------
+@admin_bp.route("/teacher-stats", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def teacher_stats():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    total = mongo.db.users.count_documents({
+        "role": "Teacher",
+        "department_key": dept_key
+    })
+
+    assigned = len(
+        mongo.db.teacher_assignments.distinct("teacher_id")
+    )
+
+    unassigned = total - assigned
+
+    return jsonify({
+        "total_teachers": total,
+        "assigned_teachers": assigned,
+        "unassigned_teachers": unassigned
+    }), 200
