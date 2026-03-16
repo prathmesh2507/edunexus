@@ -202,6 +202,8 @@ def assign_teacher():
         "department_key": department_key,
         "assigned_at": datetime.utcnow()
     }
+    
+    
     mongo.db.teacher_assignments.insert_one(assignment)
     mongo.db.logs.insert_one({
         "action": "Teacher Assigned",
