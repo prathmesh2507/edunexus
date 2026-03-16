@@ -903,3 +903,48 @@ def toggle_teacher():
         "status": "ok",
         "is_active": new_status
     }), 200
+    
+# -------------------------
+# Teacher Details
+# -------------------------
+@admin_bp.route("/teacher/<teacher_id>", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def teacher_details(teacher_id):
+
+    teacher = mongo.db.users.find_one(
+        {"user_id": teacher_id, "role": "Teacher"},
+        {"_id": 0, "password": 0}
+    )
+
+    if not teacher:
+        return jsonify({"msg": "Teacher not found"}), 404
+
+    assignments = list(
+        mongo.db.teacher_assignments.find(
+            {"teacher_id": teacher_id},
+            {"_id": 0}
+        )
+    )
+
+    courses = []
+
+    for a in assignments:
+
+        course = mongo.db.courses.find_one(
+            {"course_id": a["course_id"]},
+            {"_id": 0}
+        )
+
+        if course:
+            courses.append(course)
+
+    return jsonify({
+        "teacher": teacher,
+        "courses": courses,
+        "teaching_load": {
+            "courses": len(courses),
+            "max": 6
+        }
+    }), 200
+    
