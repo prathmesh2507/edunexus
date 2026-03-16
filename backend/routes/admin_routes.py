@@ -772,3 +772,56 @@ def change_student_password():
         "status":"ok",
         "msg":"Password updated"
     }),200
+    
+    
+# -------------------------
+# Create Teacher (Admin)
+# -------------------------
+@admin_bp.route("/create-teacher", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def create_teacher():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    data = request.get_json() or {}
+
+    full_name = data.get("full_name")
+    email = data.get("email")
+    password = data.get("password", "changeme123")
+
+    department_key = resolve_department_key_from_request(data, admin_user_id)
+
+    if not (full_name and email and department_key):
+        return jsonify({"msg": "full_name, email and department_key required"}), 422
+
+    if mongo.db.users.find_one({"email": email}):
+        return jsonify({"msg": "Email already exists"}), 400
+
+    teacher_id = generate_unique_id(full_name)
+
+    teacher_doc = {
+        "user_id": teacher_id,
+        "full_name": full_name,
+        "email": email,
+        "password": hash_password(password),
+        "role": "Teacher",
+        "department_key": department_key,
+        "created_at": datetime.utcnow(),
+        "is_active": True
+    }
+
+    mongo.db.users.insert_one(teacher_doc)
+
+    return jsonify({
+        "status": "ok",
+        "msg": "Teacher created",
+        "teacher": {
+            "teacher_id": teacher_id,
+            "full_name": full_name,
+            "email": email
+        }
+    }), 201
+    
+    
