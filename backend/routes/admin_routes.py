@@ -825,3 +825,81 @@ def create_teacher():
     }), 201
     
     
+# -------------------------
+# Get Teachers (Admin)
+# -------------------------
+@admin_bp.route("/teachers", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def get_teachers():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    teachers = list(
+        mongo.db.users.find(
+            {
+                "role": "Teacher",
+                "department_key": dept_key
+            },
+            {
+                "_id": 0,
+                "user_id": 1,
+                "full_name": 1,
+                "email": 1,
+                "created_at": 1,
+                "is_active": 1
+            }
+        )
+    )
+
+    # count assignments
+    for t in teachers:
+
+        count = mongo.db.teacher_assignments.count_documents({
+            "teacher_id": t["user_id"]
+        })
+
+        t["courses_assigned"] = count
+
+        if t.get("created_at"):
+            t["created_at"] = t["created_at"].isoformat()
+
+    return jsonify({
+        "status": "ok",
+        "teachers": teachers
+    }), 200
+    
+# -------------------------
+# Toggle Teacher Status
+# -------------------------
+@admin_bp.route("/toggle-teacher", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def toggle_teacher():
+
+    data = request.get_json()
+
+    teacher_id = data.get("teacher_id")
+
+    teacher = mongo.db.users.find_one({
+        "user_id": teacher_id,
+        "role": "Teacher"
+    })
+
+    if not teacher:
+        return jsonify({"msg": "Teacher not found"}), 404
+
+    new_status = not teacher.get("is_active", True)
+
+    mongo.db.users.update_one(
+        {"user_id": teacher_id},
+        {"$set": {"is_active": new_status}}
+    )
+
+    return jsonify({
+        "status": "ok",
+        "is_active": new_status
+    }), 200
