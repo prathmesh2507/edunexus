@@ -961,3 +961,6 @@ def teacher_details(teacher_id):
         }
     }), 200
     
+# -------------------------
+# Teacher Statistics
+# -------------------------
