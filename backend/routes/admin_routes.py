@@ -991,6 +991,47 @@ def teacher_stats():
         "unassigned_teachers": unassigned
     }), 200
     
+
 # -------------------------
 # Get Courses (Admin)
 # -------------------------
+@admin_bp.route("/courses", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def get_courses():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    courses = list(
+        mongo.db.courses.find(
+            {"department_key": dept_key},
+            {
+                "_id": 0,
+                "course_id": 1,
+                "name": 1,
+                "code": 1,
+                "year_sem_name": 1,
+                "created_at": 1
+            }
+        )
+    )
+
+    # 🔥 Add teacher count per course (very useful for UI)
+    for c in courses:
+
+        teacher_count = mongo.db.teacher_assignments.count_documents({
+            "course_id": c["course_id"]
+        })
+
+        c["teachers_assigned"] = teacher_count
+
+        if c.get("created_at"):
+            c["created_at"] = c["created_at"].isoformat()
+
+    return jsonify({
+        "status": "ok",
+        "courses": courses
+    }), 200
