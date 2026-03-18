@@ -990,3 +990,4 @@ def teacher_stats():
         "assigned_teachers": assigned,
         "unassigned_teachers": unassigned
     }), 200
+    
