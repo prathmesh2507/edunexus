@@ -991,3 +991,6 @@ def teacher_stats():
         "unassigned_teachers": unassigned
     }), 200
     
+# -------------------------
+# Get Courses (Admin)
+# -------------------------
