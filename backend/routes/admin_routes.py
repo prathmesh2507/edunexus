@@ -1031,4 +1031,7 @@ def get_courses():
         if c.get("created_at"):
             c["created_at"] = c["created_at"].isoformat()
 
-    
+    return jsonify({
+        "status": "ok",
+        "courses": courses
+    }), 200
