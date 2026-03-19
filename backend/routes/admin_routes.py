@@ -985,7 +985,11 @@ def teacher_stats():
 
     unassigned = total - assigned
 
-    
+    return jsonify({
+        "total_teachers": total,
+        "assigned_teachers": assigned,
+        "unassigned_teachers": unassigned
+    }), 200
     
 
 # -------------------------
