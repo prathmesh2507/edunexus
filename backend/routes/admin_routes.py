@@ -964,7 +964,29 @@ def teacher_details(teacher_id):
 # -------------------------
 # Teacher Statistics
 # -------------------------
+@admin_bp.route("/teacher-stats", methods=["GET"])
+@jwt_required()
+@role_required("Admin")
+def teacher_stats():
 
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    total = mongo.db.users.count_documents({
+        "role": "Teacher",
+        "department_key": dept_key
+    })
+
+    assigned = len(
+        mongo.db.teacher_assignments.distinct("teacher_id")
+    )
+
+    unassigned = total - assigned
+
+    
+    
 
 # -------------------------
 # Get Courses (Admin)
