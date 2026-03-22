@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Teachers Management | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- GLOBAL -->
+  <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+  <!-- PAGE CSS -->
+  <link rel="stylesheet" href="/assets/css/admin/teachers.css" />
+
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body
+data-page-title="Manage Teachers"
+data-page-description="Manage teachers and course assignments">
+
+<div id="layout-root"></div>
+
+<main class="main-content">
+<div class="page-container">
+<div class="page-stack">
+
+<!-- HERO -->
+<div class="card section-hero">
+  <div>
+    <div class="dept-pill">Teachers • Management</div>
+    <h2>Manage Teachers</h2>
+    <p>Assign courses, monitor workload, and manage faculty</p>
+  </div>
+
+  <button id="btnAddTeacher" class="btn-gold">
+    <i class="ph ph-user-plus"></i>
+    Add Teacher
+  </button>
+</div>
+
+<!-- TOOLBAR -->
+<div class="card students-toolbar">
+  <div class="toolbar-left">
+    <input id="teacherSearch" class="search-input" placeholder="Search teachers..." />
+  </div>
+
+  <div class="toolbar-right">
+    <span class="counter-label">
+      <span id="teacherCount">0</span> Teachers
+    </span>
+  </div>
+</div>
+
+<div class="stats-grid">
+
+  <div class="stat-card">
+    <span>Total Teachers</span>
+    <h3 id="totalTeachers">0</h3>
+  </div>
+
+  <div class="stat-card">
+    <span>Assigned</span>
+    <h3 id="assignedTeachers">0</h3>
+  </div>
+
+  <div class="stat-card">
+    <span>Unassigned</span>
+    <h3 id="unassignedTeachers">0</h3>
+  </div>
+
+</div>
+
+<!-- TABLE -->
+<div class="card students-table-card">
+  <div class="section-header">
+    <h2 class="section-title">Teachers Overview</h2>
+  </div>
+
+  <div class="table-wrapper">
+    <div class="table-inner-scroll">
+      <table class="table students-table">
+
+        <thead>
+          <tr>
+            <th style="width:50px"></th>
+            <th>Teacher ID</th>
+            <th>Name</th>
+            <th>Department</th>
+            <th>Courses</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+
+        <tbody id="teachersTableBody">
+          <tr>
+            <td colspan="7" class="empty-state">Loading...</td>
+          </tr>
+        </tbody>
+
+      </table>
+    </div>
+  </div>
+</div>
+
+</div>
+</div>
+</main>
+
+<!-- ================= MODALS ================= -->
+
+<!-- ADD TEACHER -->
+<div id="addTeacherModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Create Teacher</h3>
+      <button class="modal-close" data-close-modal="addTeacherModal">×</button>
+    </div>
+
+    <form id="addTeacherForm" class="modal-form">
+      <input id="teacherName" placeholder="Full Name" required />
+      <input id="teacherEmail" type="email" placeholder="Email" required />
+
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="addTeacherModal">Cancel</button>
+        <button type="submit" class="btn-gold">Create</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ASSIGN COURSE MODAL -->
+<div id="assignCourseModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3>Assign Course</h3>
+      <button class="modal-close" data-close-modal="assignCourseModal">×</button>
+    </div>
+
+    <form id="assignCourseForm" class="modal-form">
+      <input type="hidden" id="assignTeacherId">
+
+      <select id="courseSelect" required></select>
+
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="assignCourseModal">Cancel</button>
+        <button type="submit" class="btn-gold">Assign</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- GLOBAL JS -->
+<script src="/assets/js/login-js/auth.js"></script>
+<script src="/assets/js/admin/global.js"></script>
+
+<!-- PAGE JS -->
+<script src="/assets/js/admin/teachers.js"></script>
+
+</body>
+</html>
