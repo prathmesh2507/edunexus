@@ -785,3 +785,7 @@
   width: 100%;
 }
 
+/* FIX container alignment */
+.table-wrapper {
+  overflow-x: hidden !important;
+}
