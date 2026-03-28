@@ -982,15 +982,29 @@ def teacher_stats():
 
     dept_key = get_admin_department_key(admin_user_id)
 
-    total = mongo.db.users.count_documents({"role": "Teacher"})
+    if not dept_key:
+        return jsonify({"msg": "No department assigned"}), 403
 
+    # ✅ ONLY THIS DEPARTMENT
+    total = mongo.db.users.count_documents({
+        "role": "Teacher",
+        "department_key": dept_key
+    })
 
-    assigned = mongo.db.teacher_assignments.count_documents({})
-    assigned_teacher_ids = mongo.db.teacher_assignments.distinct("teacher_id")
-    assigned_unique = len(assigned_teacher_ids)
+    # ✅ assignments of this department only
+    assignments = list(
+        mongo.db.teacher_assignments.find(
+            {"department_key": dept_key},
+            {"_id": 0, "teacher_id": 1}
+        )
+    )
 
-    unassigned = max(total - assigned_unique, 0)
-    unassigned = total - assigned
+    # unique teachers assigned
+    assigned_teacher_ids = list(set(a["teacher_id"] for a in assignments))
+    assigned = len(assigned_teacher_ids)
+
+    # correct unassigned
+    unassigned = max(total - assigned, 0)
 
     return jsonify({
         "total_teachers": total,

@@ -158,21 +158,23 @@ class TeachersManager {
     } catch {}
   }
 
-async loadStats() {
-  try {
-    const res = await authFetch(`${API}/admin/teacher-stats`);
-    const data = await res.json();
+  async loadStats() {
+    try {
+      const res = await authFetch(`${API}/admin/teacher-stats`);
+      const data = await res.json();
 
-    document.getElementById("totalTeachers").innerText =
-      data.total_teachers || 0;
-    document.getElementById("assignedTeachers").innerText =
-      data.assigned_teachers || 0;
-    document.getElementById("unassignedTeachers").innerText =
-      Math.max(0, data.unassigned_teachers || 0);
-  } catch {}
-}
+      document.getElementById("totalTeachers").innerText =
+        data.total_teachers || 0;
+      document.getElementById("assignedTeachers").innerText =
+        data.assigned_teachers || 0;
+      document.getElementById("unassignedTeachers").innerText = Math.max(
+        0,
+        data.unassigned_teachers || 0,
+      );
+    } catch {}
+  }
 
-/* ================= FILTER ================= */
+  /* ================= FILTER ================= */
 
   applyFilters() {
     const val = this.search.value.toLowerCase();
@@ -257,58 +259,54 @@ async loadStats() {
       else if (percent > 50) loadClass = "warning";
 
       tr.innerHTML = `
-      <td colspan="7">
-        <div class="student-details-card premium-details">
+<td colspan="7">
+  <div class="teacher-expand">
 
-          <div class="details-grid">
+    <div class="expand-top">
+      <div>
+        <label>ID</label>
+        <strong>${teacher.user_id}</strong>
+      </div>
 
-  <div class="detail-item">
-    <span>Teacher ID</span>
-    <strong>${teacher.user_id}</strong>
+      <div>
+        <label>Email</label>
+        <strong>${teacher.email}</strong>
+      </div>
+
+      <div>
+        <label>Status</label>
+        <strong>${teacher.is_active ? "Active" : "Inactive"}</strong>
+      </div>
+    </div>
+
+    <div class="expand-middle">
+      <h4>Courses</h4>
+      <div class="course-list">
+        ${
+          courses.length
+            ? courses.map((c) => `<span>${c.name}</span>`).join("")
+            : "<span class='empty'>No courses</span>"
+        }
+      </div>
+    </div>
+
+    <div class="expand-bottom">
+      <div class="load-text">
+        Teaching Load: ${load.courses} / ${load.max}
+      </div>
+
+      <div class="load-bar">
+        <div class="fill ${loadClass}" style="width:${percent}%"></div>
+      </div>
+
+      <button class="btn-gold assign-btn" data-id="${t.id}">
+        Assign Course
+      </button>
+    </div>
+
   </div>
-
-  <div class="detail-item">
-    <span>Email</span>
-    <strong>${teacher.email}</strong>
-  </div>
-
-  <div class="detail-item">
-    <span>Status</span>
-    <strong>${teacher.is_active ? "Active" : "Inactive"}</strong>
-  </div>
-
-</div>
-
-          <div class="teacher-courses">
-            <h4>Courses Assigned</h4>
-            ${
-              courses.length
-                ? courses
-                    .map((c) => `<span class="course-pill">${c.name}</span>`)
-                    .join("")
-                : "<span>No courses assigned</span>"
-            }
-          </div>
-
-          <div class="load-bar-container">
-            <div class="load-label">
-              Teaching Load: ${load.courses} / ${load.max}
-            </div>
-
-            <div class="load-bar">
-              <div class="load-fill ${loadClass}" style="width:${percent}%"></div>
-            </div>
-          </div>
-
-          <div class="teacher-actions">
-            <button class="btn-gold assign-btn" data-id="${t.id}">
-              Assign Course
-            </button>
-          </div>
-
-        </div>
-      </td>
-      `;
+</td>
+`;
     } catch {
       tr.innerHTML = `<td colspan="7">Failed to load</td>`;
     }
