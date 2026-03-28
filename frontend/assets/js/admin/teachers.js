@@ -158,23 +158,21 @@ class TeachersManager {
     } catch {}
   }
 
-  async loadStats() {
-    try {
-      const res = await authFetch(`${API}/admin/teacher-stats`);
-      const data = await res.json();
+async loadStats() {
+  try {
+    const res = await authFetch(`${API}/admin/teacher-stats`);
+    const data = await res.json();
 
-      document.getElementById("totalTeachers").innerText =
-        data.total_teachers || 0;
-      document.getElementById("assignedTeachers").innerText =
-        data.assigned_teachers || 0;
-      document.getElementById("unassignedTeachers").innerText = Math.max(
-        0,
-        data.unassigned_teachers || 0,
-      );
-    } catch {}
-  }
+    document.getElementById("totalTeachers").innerText =
+      data.total_teachers || 0;
+    document.getElementById("assignedTeachers").innerText =
+      data.assigned_teachers || 0;
+    document.getElementById("unassignedTeachers").innerText =
+      Math.max(0, data.unassigned_teachers || 0);
+  } catch {}
+}
 
-  /* ================= FILTER ================= */
+/* ================= FILTER ================= */
 
   applyFilters() {
     const val = this.search.value.toLowerCase();
@@ -260,47 +258,87 @@ class TeachersManager {
 
       tr.innerHTML = `
 <td colspan="7">
-  <div class="teacher-expand">
+  <div class="student-details-card premium-details">
 
-    <div class="expand-top">
-      <div>
-        <label>ID</label>
+    <!-- HEADER -->
+    <div class="details-header">
+      TEACHER DETAILS — ${teacher.full_name || teacher.user_id}
+    </div>
+
+    <div class="details-divider"></div>
+
+    <!-- GRID -->
+    <div class="details-grid">
+
+      <div class="detail-item">
+        <span>ID</span>
         <strong>${teacher.user_id}</strong>
       </div>
 
-      <div>
-        <label>Email</label>
+      <div class="detail-item">
+        <span>Email</span>
         <strong>${teacher.email}</strong>
       </div>
 
-      <div>
-        <label>Status</label>
+      <div class="detail-item">
+        <span>Department</span>
+        <strong>${teacher.department_name || "—"}</strong>
+      </div>
+
+      <div class="detail-item">
+        <span>Status</span>
         <strong>${teacher.is_active ? "Active" : "Inactive"}</strong>
       </div>
+
+      <div class="detail-item">
+        <span>Courses</span>
+        <strong>${load.courses}</strong>
+      </div>
+
+      <div class="detail-item">
+        <span>Max Load</span>
+        <strong>${load.max}</strong>
+      </div>
+
     </div>
 
-    <div class="expand-middle">
-      <h4>Courses</h4>
+    <div class="details-divider"></div>
+
+    <!-- COURSES -->
+    <div class="enrolled-section">
+      <h4>Assigned Courses</h4>
       <div class="course-list">
         ${
           courses.length
-            ? courses.map((c) => `<span>${c.name}</span>`).join("")
-            : "<span class='empty'>No courses</span>"
+            ? courses.map(c => `<span class="course-pill">${c.name}</span>`).join("")
+            : "<span class='empty'>No courses assigned</span>"
         }
       </div>
     </div>
 
-    <div class="expand-bottom">
-      <div class="load-text">
+    <!-- LOAD -->
+    <div class="load-bar-container">
+      <div class="load-label">
         Teaching Load: ${load.courses} / ${load.max}
       </div>
 
       <div class="load-bar">
-        <div class="fill ${loadClass}" style="width:${percent}%"></div>
+        <div class="load-fill ${loadClass}" style="width:${percent}%"></div>
       </div>
+    </div>
 
-      <button class="btn-gold assign-btn" data-id="${t.id}">
+    <!-- ACTIONS -->
+    <div class="details-actions">
+      <button class="btn-soft assign-btn" data-id="${t.id}">
         Assign Course
+      </button>
+
+      <button class="pill-btn">
+        View Courses
+      </button>
+
+      <button class="pill-btn delete-btn">
+        Deactivate
       </button>
     </div>
 
@@ -321,9 +359,20 @@ class TeachersManager {
   }
 
   toggleExpand(id) {
-    this.expandedId = this.expandedId === id ? null : id;
-    this.render();
-  }
+  this.expandedId = this.expandedId === id ? null : id;
+  this.render();
+
+  // rotate arrow
+  setTimeout(() => {
+    document.querySelectorAll(".expand-toggle").forEach(btn => {
+      if (btn.dataset.id === this.expandedId) {
+        btn.classList.add("active");
+      } else {
+        btn.classList.remove("active");
+      }
+    });
+  }, 0);
+}
 }
 
 /* INIT */

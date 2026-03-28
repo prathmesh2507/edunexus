@@ -21,5 +21,4 @@ class Config:
     # Refresh token: long lived (user convenience)
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
 
-    # (Optional but good)
-    PROPAGATE_EXCEPTIONS = True
+

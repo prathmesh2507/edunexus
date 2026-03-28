@@ -351,11 +351,7 @@
   margin: 16px 0;
 }
 
-.details-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 18px;
-}
+
 
 .detail-item span {
   display: block;
@@ -392,12 +388,7 @@
 }
 
 /* FIXED GRID — 3 × 2 layout */
-.details-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 22px;
-  margin-top: 10px;
-}
+
 
 /* Detail item */
 .detail-item {
@@ -432,27 +423,6 @@
   padding-top: 0 !important;
 }
 
-/* =====================================
-   PERFECT 3 × 2 STUDENT DETAILS GRID
-===================================== */
-
-.details-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 24px;
-}
-
-@media (max-width: 900px) {
-  .details-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 500px) {
-  .details-grid {
-    grid-template-columns: 1fr;
-  }
-}
 
 .student-details-row td {
   padding: 20px 12px !important;
@@ -460,13 +430,6 @@
 
 .student-details-card {
   margin: 16px 0 !important;
-}
-
-/* FIXED GRID — 3 × 2 layout */
-.details-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 22px;
 }
 
 /* Stack spacing between cards */
@@ -788,4 +751,174 @@
 /* FIX container alignment */
 .table-wrapper {
   overflow-x: hidden !important;
+}
+
+/* CLEAN EXPAND CARD */
+.teacher-expand {
+  padding: 20px;
+  border-radius: 16px;
+  background: rgba(20,20,20,0.6);
+  border: 1px solid rgba(255,255,255,0.05);
+}
+
+/* TOP GRID */
+.expand-top {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 16px;
+}
+
+.expand-top label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.expand-top strong {
+  font-size: 0.95rem;
+}
+
+/* COURSES */
+.expand-middle h4 {
+  font-size: 0.8rem;
+  color: var(--gold-soft);
+  margin-bottom: 6px;
+}
+
+.course-list span {
+  display: inline-block;
+  padding: 4px 10px;
+  margin: 4px 6px 0 0;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  background: rgba(212,175,55,0.12);
+}
+
+/* LOAD */
+.expand-bottom {
+  margin-top: 14px;
+}
+
+.load-text {
+  font-size: 0.8rem;
+  margin-bottom: 6px;
+}
+
+.load-bar {
+  height: 6px;
+  background: rgba(255,255,255,0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+
+.load-bar .fill {
+  height: 100%;
+  background: #22c55e;
+}
+
+/* REMOVE OVERGLOW */
+.premium-details {
+  background: rgba(0,0,0,0.3) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+/* HEADER TITLE LIKE STUDENTS */
+.details-header {
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+  font-weight: 600;
+  color: var(--gold-soft);
+}
+
+/* COURSE LIST FIX */
+.course-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ACTION ALIGNMENT */
+.details-actions {
+  margin-top: 14px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* EXPAND ROW ANIMATION */
+.student-details-row td {
+  padding: 0 !important;
+  border: none;
+}
+
+.student-details-card {
+  margin: 0;
+  overflow: hidden;
+
+  transition: all 0.3s ease;
+}
+
+/* ACTIVE STATE */
+.student-details-row.active .student-details-card {
+  max-height: none;
+  opacity: 1;
+  transform: translateY(0);
+  padding: 20px;
+}
+
+.student-details-card * {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: all 0.25s ease;
+}
+
+.student-details-row.active .student-details-card * {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* stagger effect */
+.student-details-row.active .detail-item:nth-child(1) { transition-delay: 0.05s; }
+.student-details-row.active .detail-item:nth-child(2) { transition-delay: 0.1s; }
+.student-details-row.active .detail-item:nth-child(3) { transition-delay: 0.15s; }
+.student-details-row.active .detail-item:nth-child(4) { transition-delay: 0.2s; }
+.student-details-row.active .detail-item:nth-child(5) { transition-delay: 0.25s; }
+.student-details-row.active .detail-item:nth-child(6) { transition-delay: 0.3s; }
+
+/* PERFECT GRID LIKE STUDENTS */
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+}
+
+@media (max-width: 900px) {
+  .details-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 500px) {
+  .details-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.detail-item strong {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.teacher-expand {
+  min-height: 120px;
+}
+
+.student-details-row {
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
