@@ -237,7 +237,7 @@ async loadStats() {
 
   async loadExpandedRow(t) {
     const tr = document.createElement("tr");
-    tr.className = "student-details-row";
+    tr.className = "student-details-row active";
 
     tr.innerHTML = `<td colspan="7">Loading...</td>`;
     this.tbody.appendChild(tr);
@@ -361,6 +361,10 @@ async loadStats() {
   toggleExpand(id) {
   this.expandedId = this.expandedId === id ? null : id;
   this.render();
+
+  setTimeout(() => {
+  tr.classList.add("active");
+}, 10);
 
   // rotate arrow
   setTimeout(() => {
