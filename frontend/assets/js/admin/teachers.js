@@ -32,6 +32,7 @@ class TeachersManager {
       openModal("addTeacherModal");
     });
 
+    // CLICK EVENTS
     this.tbody?.addEventListener("click", (e) => {
       const expandBtn = e.target.closest(".expand-toggle");
       if (expandBtn) {
@@ -46,6 +47,51 @@ class TeachersManager {
         return;
       }
     });
+
+    // ✅ SEPARATE CHANGE LISTENER
+    this.tbody?.addEventListener("change", async (e) => {
+      if (!e.target.classList.contains("status-toggle")) return;
+
+      const toggle = e.target;
+      const teacher_id = toggle.dataset.id;
+
+      // 🔥 1. SAVE OLD STATE
+      const previousState = !toggle.checked; // because already toggled in UI
+
+      const row = toggle.closest("tr");
+      const badge = row.querySelector(".status-badge");
+
+      // 🔥 2. OPTIMISTIC UI UPDATE (instant)
+      updateStatusUI(toggle.checked, badge);
+
+      try {
+        const res = await authFetch(`${API}/admin/toggle-teacher`, {
+          method: "PUT",
+          body: JSON.stringify({ teacher_id }),
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) throw new Error();
+
+        // 🔥 3. SYNC WITH SERVER RESPONSE (final truth)
+        updateStatusUI(data.is_active, badge);
+        toggle.checked = data.is_active;
+      } catch (err) {
+        // ❌ 4. ROLLBACK IF FAILED
+        toggle.checked = previousState;
+        updateStatusUI(previousState, badge);
+
+        showToast("Failed to update status", "error");
+      }
+    });
+
+    function updateStatusUI(isActive, badge) {
+      if (!badge) return;
+
+      badge.textContent = isActive ? "Active" : "Inactive";
+      badge.className = "status-badge " + (isActive ? "active" : "inactive");
+    }
 
     /* CREATE TEACHER */
     document
@@ -158,21 +204,23 @@ class TeachersManager {
     } catch {}
   }
 
-async loadStats() {
-  try {
-    const res = await authFetch(`${API}/admin/teacher-stats`);
-    const data = await res.json();
+  async loadStats() {
+    try {
+      const res = await authFetch(`${API}/admin/teacher-stats`);
+      const data = await res.json();
 
-    document.getElementById("totalTeachers").innerText =
-      data.total_teachers || 0;
-    document.getElementById("assignedTeachers").innerText =
-      data.assigned_teachers || 0;
-    document.getElementById("unassignedTeachers").innerText =
-      Math.max(0, data.unassigned_teachers || 0);
-  } catch {}
-}
+      document.getElementById("totalTeachers").innerText =
+        data.total_teachers || 0;
+      document.getElementById("assignedTeachers").innerText =
+        data.assigned_teachers || 0;
+      document.getElementById("unassignedTeachers").innerText = Math.max(
+        0,
+        data.unassigned_teachers || 0,
+      );
+    } catch {}
+  }
 
-/* ================= FILTER ================= */
+  /* ================= FILTER ================= */
 
   applyFilters() {
     const val = this.search.value.toLowerCase();
@@ -224,10 +272,11 @@ async loadStats() {
       </td>
 
       <td>
-        <button class="btn-soft assign-btn" data-id="${t.id}">
-          Assign
-        </button>
-      </td>
+  <label class="toggle-switch">
+    <input type="checkbox" ${t.is_active ? "checked" : ""} data-id="${t.id}" class="status-toggle">
+    <span class="toggle-slider"></span>
+  </label>
+</td>
     `;
 
     return tr;
@@ -310,7 +359,9 @@ async loadStats() {
       <div class="course-list">
         ${
           courses.length
-            ? courses.map(c => `<span class="course-pill">${c.name}</span>`).join("")
+            ? courses
+                .map((c) => `<span class="course-pill">${c.name}</span>`)
+                .join("")
             : "<span class='empty'>No courses assigned</span>"
         }
       </div>
@@ -359,28 +410,30 @@ async loadStats() {
   }
 
   toggleExpand(id) {
-  this.expandedId = this.expandedId === id ? null : id;
-  this.render();
+    this.expandedId = this.expandedId === id ? null : id;
+    this.render();
 
-  setTimeout(() => {
-  tr.classList.add("active");
-}, 10);
-
-  // rotate arrow
-  setTimeout(() => {
-    document.querySelectorAll(".expand-toggle").forEach(btn => {
-      if (btn.dataset.id === this.expandedId) {
-        btn.classList.add("active");
-      } else {
-        btn.classList.remove("active");
-      }
-    });
-  }, 0);
-}
+    // rotate arrow
+    setTimeout(() => {
+      document.querySelectorAll(".expand-toggle").forEach((btn) => {
+        if (btn.dataset.id === this.expandedId) {
+          btn.classList.add("active");
+        } else {
+          btn.classList.remove("active");
+        }
+      });
+    }, 0);
+  }
 }
 
 /* INIT */
 document.addEventListener("DOMContentLoaded", () => {
   loadAdminLayout();
   new TeachersManager();
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  AppLayout.initLayout();
+  loadProfile(); // 🔥 THIS LINE FIXES NAME
+  applyPageHeader();
 });

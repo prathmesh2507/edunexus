@@ -58,7 +58,13 @@ def admin_dashboard():
     dept_key = get_admin_department_key(admin_user_id)
     if not dept_key:
         return jsonify({"msg": "No department assigned to this admin"}), 403
-
+    
+    # 🔥 FETCH DEPARTMENT NAME
+    dept = mongo.db.departments.find_one(
+        {"department_key": dept_key},
+        {"_id": 0, "name": 1})
+    
+    dept_name = dept.get("name") if dept else "Unknown"
     total_students = mongo.db.users.count_documents({"role": "Student", "department_key": dept_key})
     total_teachers = mongo.db.users.count_documents({"role": "Teacher", "department_key": dept_key})
     total_courses = mongo.db.courses.count_documents({"department_key": dept_key})
@@ -78,6 +84,7 @@ def admin_dashboard():
 
     stats = {
         "department_key": dept_key,
+        "department_name": dept_name,
         "total_students": total_students,
         "total_teachers": total_teachers,
         "total_courses": total_courses,
@@ -947,6 +954,15 @@ def teacher_details(teacher_id):
             {"_id": 0}
         )
     )
+    
+    # 🔥 GET DEPARTMENT NAME
+    dept = mongo.db.departments.find_one(
+    {"department_key": teacher.get("department_key")},
+    {"_id": 0, "name": 1}
+)
+    teacher["department_name"] = dept.get("name") if dept else "—"
+
+
 
     courses = []
 

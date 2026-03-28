@@ -8,13 +8,6 @@
   margin-bottom: 18px;
 }
 
-.manager-tag {
-  font-size: 0.75rem;
-  padding: 3px 9px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.6);
-  color: var(--text-muted);
-}
 
 /* ============ SECTION 1: STATS GRID ============ */
 
@@ -538,4 +531,28 @@
 
 body:not([data-dashboard="true"]) .header-title::after{
     display:none;
+}
+
+/* 🔥 Department label - premium subtle style */
+#departmentLabel {
+  font-size: 0.78rem;
+  color: var(--gold-soft);
+
+  margin-top: 6px;
+  padding-left: 10px;
+
+  border-left: 2px solid var(--gold);
+
+  opacity: 0.9;
+  letter-spacing: 0.3px;
+}
+
+/* Light theme adjust */
+:root.light #departmentLabel {
+  color: #a17c3b;
+  border-left-color: #c9a45d;
+}
+
+.header-title p {
+  margin-bottom: 2px;
 }
