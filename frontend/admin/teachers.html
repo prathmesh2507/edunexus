@@ -112,21 +112,52 @@ data-page-description="Manage teachers and course assignments">
 
 <!-- ADD TEACHER -->
 <div id="addTeacherModal" class="modal-backdrop">
+
   <div class="modal-card">
+
     <div class="modal-header">
       <h3>Create Teacher</h3>
       <button class="modal-close" data-close-modal="addTeacherModal">×</button>
     </div>
 
-    <form id="addTeacherForm" class="modal-form">
-      <input id="teacherName" placeholder="Full Name" required />
-      <input id="teacherEmail" type="email" placeholder="Email" required />
+    <form id="addTeacherForm" class="modal-form grid-2">
 
-      <div class="form-actions">
-        <button type="button" class="btn-soft" data-close-modal="addTeacherModal">Cancel</button>
-        <button type="submit" class="btn-gold">Create</button>
+      <div class="form-group">
+        <label>Full Name</label>
+        <input id="teacherName" placeholder="Dr. John Doe" required />
       </div>
+
+      <div class="form-group">
+        <label>Email</label>
+        <input id="teacherEmail" type="email" placeholder="john@college.com" required />
+      </div>
+
+      <div class="form-group">
+        <label>Password</label>
+        <div class="password-wrapper">
+          <input id="teacherPassword" type="password" required />
+          <button type="button" class="password-toggle">
+            <i class="ph ph-eye"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Max Load</label>
+        <input id="teacherMaxLoad" type="number" min="1" max="10" value="6" />
+      </div>
+
+      <div class="form-actions full-width">
+        <button type="button" class="btn-soft" data-close-modal="addTeacherModal">
+          Cancel
+        </button>
+        <button type="submit" class="btn-gold">
+          Create Teacher
+        </button>
+      </div>
+
     </form>
+
   </div>
 </div>
 

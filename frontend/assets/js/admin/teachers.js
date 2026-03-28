@@ -102,7 +102,14 @@ class TeachersManager {
         const full_name = document.getElementById("teacherName").value.trim();
         const email = document.getElementById("teacherEmail").value.trim();
 
-        if (!full_name || !email) {
+        const password = document
+          .getElementById("teacherPassword")
+          .value.trim();
+        const max_load = parseInt(
+          document.getElementById("teacherMaxLoad").value,
+        );
+
+        if (!full_name || !email || !password) {
           showToast("Fill all fields", "error");
           return;
         }
@@ -110,7 +117,12 @@ class TeachersManager {
         try {
           const res = await authFetch(`${API}/admin/create-teacher`, {
             method: "POST",
-            body: JSON.stringify({ full_name, email }),
+            body: JSON.stringify({
+              full_name,
+              email,
+              password,
+              max_load,
+            }),
           });
 
           if (!res.ok) throw new Error();

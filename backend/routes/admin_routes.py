@@ -208,9 +208,13 @@ def assign_teacher():
         "teacher_id": teacher_id
     })
     
-    if count >= 6:
+    teacher = mongo.db.users.find_one({"user_id": teacher_id})
+
+    max_load = teacher.get("max_load", 6)
+
+    if count >= max_load:
         return jsonify({
-        "msg": "Teacher workload exceeded (max 6 courses)"
+        "msg": f"Teacher workload exceeded (max {max_load} courses)"
     }), 400
 
 
@@ -810,6 +814,7 @@ def create_teacher():
     full_name = data.get("full_name")
     email = data.get("email")
     password = data.get("password", "changeme123")
+    max_load = data.get("max_load", 6)
 
     department_key = resolve_department_key_from_request(data, admin_user_id)
 
@@ -829,7 +834,8 @@ def create_teacher():
         "role": "Teacher",
         "department_key": department_key,
         "created_at": datetime.utcnow(),
-        "is_active": True
+        "is_active": True,
+        "max_load": max_load 
     }
 
     mongo.db.users.insert_one(teacher_doc)
@@ -870,7 +876,8 @@ def get_teachers():
                 "full_name": 1,
                 "email": 1,
                 "created_at": 1,
-                "is_active": 1
+                "is_active": 1,
+                "max_load": 1,
             }
         )
     )
@@ -894,6 +901,8 @@ def get_teachers():
 
         if t.get("created_at"):
             t["created_at"] = t["created_at"].isoformat()
+            
+        t["max_load"] = t.get("max_load", 6)
 
     return jsonify({
         "status": "ok",
@@ -981,7 +990,7 @@ def teacher_details(teacher_id):
         "courses": courses,
         "teaching_load": {
             "courses": len(courses),
-            "max": 6
+            "max": teacher.get("max_load", 6)
         }
     }), 200
     
