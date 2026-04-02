@@ -1045,3 +1045,31 @@ table {
     transform: translateY(0);
   }
 }
+
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: white;
+  background: #333;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: 0.3s ease;
+  z-index: 9999;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.toast-success {
+  background: linear-gradient(120deg, #22c55e, #16a34a);
+}
+
+.toast-error {
+  background: linear-gradient(120deg, #ef4444, #dc2626);
+}

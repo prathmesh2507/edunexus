@@ -814,7 +814,7 @@ def create_teacher():
     full_name = data.get("full_name")
     email = data.get("email")
     password = data.get("password", "changeme123")
-    max_load = data.get("max_load", 6)
+    max_load = int(data.get("max_load", 6))
 
     department_key = resolve_department_key_from_request(data, admin_user_id)
 

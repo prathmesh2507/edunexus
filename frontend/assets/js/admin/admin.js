@@ -187,3 +187,6 @@ async function init() {
 }
 
 document.addEventListener("DOMContentLoaded", init);
+
+localStorage.setItem("department_key", data.department_key);
+localStorage.setItem("department_name", data.department_name);
