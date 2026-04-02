@@ -114,6 +114,7 @@ class TeachersManager {
           return;
         }
 
+        const department_key = localStorage.getItem("department_key");
         try {
           const res = await authFetch(`${API}/admin/create-teacher`, {
             method: "POST",
@@ -122,6 +123,7 @@ class TeachersManager {
               email,
               password,
               max_load,
+              department_key,
             }),
           });
 
