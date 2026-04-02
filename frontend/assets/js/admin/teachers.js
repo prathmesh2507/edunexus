@@ -9,7 +9,7 @@ class TeachersManager {
 
     if (!dept) {
       showToast("Session expired. Redirecting...", "error");
-      setTimeout(() => window.location.href = "/admin/index.html", 1500);
+      setTimeout(() => (window.location.href = "/admin/index.html"), 1500);
       return;
     }
     this.teachers = [];
@@ -135,13 +135,17 @@ class TeachersManager {
             }),
           });
 
-          if (!res.ok) throw new Error();
+          if (!res.ok) {
+            const data = await res.json();
+            showToast(data.msg || "Failed to create teacher", "error");
+            return;
+          }
 
           showToast("Teacher created", "success");
           closeModal("addTeacherModal");
           await this.loadTeachers();
-        } catch {
-          showToast("Failed to create teacher", "error");
+        } catch (err) {
+          showToast(err.message || "Failed to create teacher", "error");
         }
       });
 
@@ -176,6 +180,20 @@ class TeachersManager {
           showToast(err.message || "Failed", "error");
         }
       });
+
+    // 👁 PASSWORD TOGGLE
+    document.getElementById("togglePassword")?.addEventListener("click", () => {
+      const input = document.getElementById("teacherPassword");
+      const icon = document.getElementById("togglePassword");
+
+      if (input.type === "password") {
+        input.type = "text";
+        icon.classList.add("active");
+      } else {
+        input.type = "password";
+        icon.classList.remove("active");
+      }
+    });
   }
 
   /* ================= LOAD ================= */
