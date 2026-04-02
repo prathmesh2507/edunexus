@@ -4,6 +4,14 @@
 
 class TeachersManager {
   constructor() {
+    // ✅ ADD THIS BLOCK HERE (FIRST THING)
+    const dept = localStorage.getItem("department_key");
+
+    if (!dept) {
+      showToast("Session expired. Redirecting...", "error");
+      setTimeout(() => window.location.href = "/admin/index.html", 1500);
+      return;
+    }
     this.teachers = [];
     this.filtered = [];
     this.expandedId = null;
@@ -174,6 +182,8 @@ class TeachersManager {
 
   async loadTeachers() {
     try {
+      const dept = localStorage.getItem("department_key");
+      if (!dept) return;
       const res = await authFetch(`${API}/admin/teachers`);
       const data = await res.json();
 

@@ -23,6 +23,10 @@ async function loadDashboard() {
 
     const data = await res.json();
 
+    localStorage.setItem("department_key", data.stats.department_key);
+    localStorage.setItem("department_name", data.stats.department_name);
+
+
     renderStats(data.stats);
     renderYears(data.stats.years_sems);
 
@@ -188,5 +192,3 @@ async function init() {
 
 document.addEventListener("DOMContentLoaded", init);
 
-localStorage.setItem("department_key", data.department_key);
-localStorage.setItem("department_name", data.department_name);
