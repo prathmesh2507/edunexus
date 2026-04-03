@@ -121,7 +121,7 @@ def admin_create_year_sem():
     type_ = data.get("type", "year")  # 'year' or 'sem'
     start_month = data.get("start_month")  # e.g., "July 2025"
     end_month = data.get("end_month")
-    department_key = resolve_department_key_from_request(data, admin_user_id)
+    department_key = get_admin_department_key(admin_user_id)
 
     if not department_key:
         return (
@@ -181,7 +181,7 @@ def create_course():
     name = data.get("course_name")
     code = data.get("code")
     year_sem_name = data.get("year_sem_name")  # optional
-    department_key = resolve_department_key_from_request(data, admin_user_id)
+    department_key = get_admin_department_key(admin_user_id)
 
     if not department_key or not name:
         return jsonify({"msg": "department_key and course_name required"}), 422
@@ -218,7 +218,7 @@ def create_course():
 @jwt_required()
 @role_required("Admin")
 def assign_teacher():
-    
+
     admin_user_id = get_jwt_identity()
     if isinstance(admin_user_id, dict):
         admin_user_id = admin_user_id.get("user_id")
@@ -226,11 +226,18 @@ def assign_teacher():
     data = request.get_json() or {}
     teacher_id = data.get("teacher_id")
     course_id = data.get("course_id")
-    department_key = resolve_department_key_from_request(data, admin_user_id)
-    
+
+    department_key = get_admin_department_key(admin_user_id)
+
     print("Incoming:", teacher_id, course_id, department_key)
+
     if not (teacher_id and course_id and department_key):
         return jsonify({"msg": "Missing fields"}), 422
+
+    # ✅ NOW VALIDATE COURSE (AFTER VARIABLES EXIST)
+    course = mongo.db.courses.find_one({"course_id": course_id})
+    if not course or course.get("department_key") != department_key:
+        return jsonify({"msg": "Invalid course for your department"}), 400
 
     # Prevent duplicates
     if mongo.db.teacher_assignments.find_one(
@@ -347,7 +354,7 @@ def create_student():
     email = data.get("email")
     password = data.get("password", "changeme123")  # default password
     year_sem_id = data.get("year_sem_id")
-    department_key = resolve_department_key_from_request(data, admin_user_id)
+    department_key = get_admin_department_key(admin_user_id)
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
@@ -900,7 +907,7 @@ def create_teacher():
     password = data.get("password", "changeme123")
     max_load = int(data.get("max_load", 6))
 
-    department_key = resolve_department_key_from_request(data, admin_user_id)
+    department_key = get_admin_department_key(admin_user_id)
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
@@ -978,9 +985,9 @@ def get_teachers():
     for t in teachers:
         t["department_name"] = dept_name
 
-        assignments = list(mongo.db.teacher_assignments.find({
-        "teacher_id": t["user_id"]
-        }))
+        assignments = list(
+            mongo.db.teacher_assignments.find({"teacher_id": t["user_id"]})
+        )
 
         valid_courses = set()
 
@@ -1103,18 +1110,17 @@ def teacher_stats():
     )
 
     assignments = list(
-    mongo.db.teacher_assignments.find(
-        {"department_key": dept_key}, {"_id": 0, "teacher_id": 1, "course_id": 1}
+        mongo.db.teacher_assignments.find(
+            {"department_key": dept_key}, {"_id": 0, "teacher_id": 1, "course_id": 1}
+        )
     )
-)
 
     valid_teacher_ids = set()
 
     for a in assignments:
-        course = mongo.db.courses.find_one({
-        "course_id": a["course_id"],
-        "department_key": dept_key
-        })
+        course = mongo.db.courses.find_one(
+            {"course_id": a["course_id"], "department_key": dept_key}
+        )
         if course:
             valid_teacher_ids.add(a["teacher_id"])
 
@@ -1145,6 +1151,7 @@ def get_courses():
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
 
     dept_key = get_admin_department_key(admin_user_id)
+    print("ADMIN DEPT:", dept_key)
 
     courses = list(
         mongo.db.courses.find(

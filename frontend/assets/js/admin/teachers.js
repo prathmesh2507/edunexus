@@ -153,11 +153,16 @@ class TeachersManager {
             return;
           }
 
+          const data = await res.json();
+
           showToast("Teacher created", "success");
           closeModal("addTeacherModal");
+
           await this.loadTeachers();
-          // 🔥 FORCE EXPAND REFRESH
-          this.expandedId = teacher_id;
+          await this.loadStats();
+
+          // ✅ Use returned teacher_id
+          this.expandedId = data.teacher?.teacher_id || null;
           this.render();
         } catch (err) {
           showToast(err.message || "Failed to create teacher", "error");
@@ -181,7 +186,11 @@ class TeachersManager {
         try {
           const res = await authFetch(`${API}/admin/assign-teacher`, {
             method: "POST",
-            body: JSON.stringify({ teacher_id, course_id }),
+            body: JSON.stringify({
+              teacher_id,
+              course_id,
+              department_key: localStorage.getItem("department_key"),
+            }),
           });
 
           const data = await res.json();
@@ -191,6 +200,7 @@ class TeachersManager {
           closeModal("assignCourseModal");
 
           await this.loadTeachers();
+          await this.loadStats();
           // 🔥 FORCE EXPAND REFRESH
           this.expandedId = teacher_id;
           this.render();
@@ -248,17 +258,23 @@ class TeachersManager {
 
       const select = document.getElementById("courseSelect");
 
-if (!this.courses.length) {
-  select.innerHTML = `<option>No courses found</option>`;
-  return;
-}
+      console.log("COURSES:", data.courses);
 
-// ✅ SHOW ALL COURSES (NO FILTER)
-select.innerHTML = this.courses.map(c => `
+      if (!this.courses.length) {
+        select.innerHTML = `<option disabled selected>No courses found</option>`;
+        return;
+      }
+
+      // ✅ SHOW ALL COURSES (NO FILTER)
+      select.innerHTML = this.courses
+        .map(
+          (c) => `
   <option value="${c.course_id}">
     ${c.name} (${c.year_sem_name || "N/A"})
   </option>
-`).join("");
+`,
+        )
+        .join("");
     } catch {}
   }
 
