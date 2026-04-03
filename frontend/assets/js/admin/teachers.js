@@ -48,10 +48,15 @@ class TeachersManager {
         return;
       }
 
-      const assignBtn = e.target.closest(".assign-btn");
       if (assignBtn) {
-        document.getElementById("assignTeacherId").value = assignBtn.dataset.id;
+        const teacherId = assignBtn.dataset.id;
+        document.getElementById("assignTeacherId").value = teacherId;
+
         openModal("assignCourseModal");
+
+        // 🔥 IMPORTANT
+        this.loadCourses();
+
         return;
       }
     });
@@ -144,6 +149,9 @@ class TeachersManager {
           showToast("Teacher created", "success");
           closeModal("addTeacherModal");
           await this.loadTeachers();
+          // 🔥 FORCE EXPAND REFRESH
+          this.expandedId = teacher_id;
+          this.render();
         } catch (err) {
           showToast(err.message || "Failed to create teacher", "error");
         }
@@ -176,6 +184,9 @@ class TeachersManager {
           closeModal("assignCourseModal");
 
           await this.loadTeachers();
+          // 🔥 FORCE EXPAND REFRESH
+          this.expandedId = teacher_id;
+          this.render();
         } catch (err) {
           showToast(err.message || "Failed", "error");
         }
@@ -230,17 +241,31 @@ class TeachersManager {
 
       const select = document.getElementById("courseSelect");
 
-      if (!this.courses.length) {
+      const teacherId = document.getElementById("assignTeacherId")?.value;
+
+      // 🔥 GET ASSIGNED COURSES FOR THIS TEACHER
+      const assignedRes = await authFetch(`${API}/admin/teacher/${teacherId}`);
+      const assignedData = await assignedRes.json();
+
+      const assignedIds = (assignedData.courses || []).map((c) => c.course_id);
+
+      // 🔥 FILTER ONLY UNASSIGNED COURSES
+      const available = this.courses.filter(
+        (c) => !assignedIds.includes(c.course_id),
+      );
+
+      if (!available.length) {
         select.innerHTML = `<option>No courses available</option>`;
         return;
       }
 
-      select.innerHTML = this.courses
+      select.innerHTML = available
         .map(
-          (c) =>
-            `<option value="${c.course_id}">
-          ${c.name} (${c.year_sem_name || "N/A"})
-        </option>`,
+          (c) => `
+      <option value="${c.course_id}">
+        ${c.name} (${c.year_sem_name || "N/A"})
+      </option>
+    `,
         )
         .join("");
     } catch {}
@@ -382,7 +407,7 @@ class TeachersManager {
       </div>
 
       <div class="detail-item">
-        <span>Courses</span>
+        <span>Courses Assigned</span>
         <strong>${load.courses}</strong>
       </div>
 
@@ -427,12 +452,9 @@ class TeachersManager {
       </button>
 
       <button class="pill-btn">
-        View Courses
+        Edit Details
       </button>
 
-      <button class="pill-btn delete-btn">
-        Deactivate
-      </button>
     </div>
 
   </div>
