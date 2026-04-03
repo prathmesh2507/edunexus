@@ -248,41 +248,17 @@ class TeachersManager {
 
       const select = document.getElementById("courseSelect");
 
-      const teacherId = document.getElementById("assignTeacherId")?.value;
+if (!this.courses.length) {
+  select.innerHTML = `<option>No courses found</option>`;
+  return;
+}
 
-      // 🔥 ADD THIS SAFETY
-      if (!teacherId) {
-        console.warn("Teacher ID missing");
-        return;
-      }
-      
-      // 🔥 GET ASSIGNED COURSES FOR THIS TEACHER
-      const assignedRes = await authFetch(`${API}/admin/teacher/${teacherId}`);
-      const assignedData = await assignedRes.json();
-
-      const assignedIds = (assignedData.courses || []).map((c) => c.course_id);
-
-      
-
-      // 🔥 FILTER ONLY UNASSIGNED COURSES
-      const available = this.courses.filter(
-        (c) => !assignedIds.includes(c.course_id),
-      );
-
-      if (!available.length) {
-        select.innerHTML = `<option>No courses available</option>`;
-        return;
-      }
-
-      select.innerHTML = available
-        .map(
-          (c) => `
-      <option value="${c.course_id}">
-        ${c.name} (${c.year_sem_name || "N/A"})
-      </option>
-    `,
-        )
-        .join("");
+// ✅ SHOW ALL COURSES (NO FILTER)
+select.innerHTML = this.courses.map(c => `
+  <option value="${c.course_id}">
+    ${c.name} (${c.year_sem_name || "N/A"})
+  </option>
+`).join("");
     } catch {}
   }
 

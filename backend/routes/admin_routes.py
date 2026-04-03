@@ -218,7 +218,7 @@ def create_course():
 @jwt_required()
 @role_required("Admin")
 def assign_teacher():
-    print("Incoming:", teacher_id, course_id, department_key)
+    
     admin_user_id = get_jwt_identity()
     if isinstance(admin_user_id, dict):
         admin_user_id = admin_user_id.get("user_id")
@@ -227,7 +227,8 @@ def assign_teacher():
     teacher_id = data.get("teacher_id")
     course_id = data.get("course_id")
     department_key = resolve_department_key_from_request(data, admin_user_id)
-
+    
+    print("Incoming:", teacher_id, course_id, department_key)
     if not (teacher_id and course_id and department_key):
         return jsonify({"msg": "Missing fields"}), 422
 
@@ -1101,18 +1102,23 @@ def teacher_stats():
         {"role": "Teacher", "department_key": dept_key}
     )
 
-    # ✅ assignments of this department only
     assignments = list(
-        mongo.db.teacher_assignments.find(
-            {"department_key": dept_key}, {"_id": 0, "teacher_id": 1}
-        )
+    mongo.db.teacher_assignments.find(
+        {"department_key": dept_key}, {"_id": 0, "teacher_id": 1, "course_id": 1}
     )
+)
 
-    # unique teachers assigned
-    assigned_teacher_ids = list(set(a["teacher_id"] for a in assignments))
-    assigned = len(assigned_teacher_ids)
+    valid_teacher_ids = set()
 
-    # correct unassigned
+    for a in assignments:
+        course = mongo.db.courses.find_one({
+        "course_id": a["course_id"],
+        "department_key": dept_key
+        })
+        if course:
+            valid_teacher_ids.add(a["teacher_id"])
+
+    assigned = len(valid_teacher_ids)
     unassigned = max(total - assigned, 0)
 
     return (
