@@ -15,6 +15,7 @@ from utils.security import hash_password
 try:
     from reportlab.lib.pagesizes import letter
     from reportlab.pdfgen import canvas
+
     REPORTLAB_AVAILABLE = True
 except Exception:
     REPORTLAB_AVAILABLE = False
@@ -58,27 +59,37 @@ def admin_dashboard():
     dept_key = get_admin_department_key(admin_user_id)
     if not dept_key:
         return jsonify({"msg": "No department assigned to this admin"}), 403
-    
+
     # 🔥 FETCH DEPARTMENT NAME
     dept = mongo.db.departments.find_one(
-        {"department_key": dept_key},
-        {"_id": 0, "name": 1})
-    
+        {"department_key": dept_key}, {"_id": 0, "name": 1}
+    )
+
     dept_name = dept.get("name") if dept else "Unknown"
-    total_students = mongo.db.users.count_documents({"role": "Student", "department_key": dept_key})
-    total_teachers = mongo.db.users.count_documents({"role": "Teacher", "department_key": dept_key})
+    total_students = mongo.db.users.count_documents(
+        {"role": "Student", "department_key": dept_key}
+    )
+    total_teachers = mongo.db.users.count_documents(
+        {"role": "Teacher", "department_key": dept_key}
+    )
     total_courses = mongo.db.courses.count_documents({"department_key": dept_key})
-    pending_requests = mongo.db.update_requests.count_documents({"department_key": dept_key, "status": "Pending"})
-    years_sems = list(mongo.db.years_sems.find({"department_key": dept_key}, {'_id': 0}))
+    pending_requests = mongo.db.update_requests.count_documents(
+        {"department_key": dept_key, "status": "Pending"}
+    )
+    years_sems = list(
+        mongo.db.years_sems.find({"department_key": dept_key}, {"_id": 0})
+    )
 
     # attendance overview placeholder (to be calculated using attendance collection when exists)
-    attendance_avg = mongo.db.attendance.aggregate([
-        {"$match": {"department_key": dept_key}},
-        {"$group": {"_id": None, "avg": {"$avg": "$present_percent"}}}
-    ])
+    attendance_avg = mongo.db.attendance.aggregate(
+        [
+            {"$match": {"department_key": dept_key}},
+            {"$group": {"_id": None, "avg": {"$avg": "$present_percent"}}},
+        ]
+    )
     attendance_avg_val = None
     try:
-        attendance_avg_val = list(attendance_avg)[0]['avg']
+        attendance_avg_val = list(attendance_avg)[0]["avg"]
     except Exception:
         attendance_avg_val = None
 
@@ -90,7 +101,7 @@ def admin_dashboard():
         "total_courses": total_courses,
         "pending_requests": pending_requests,
         "attendance_avg": attendance_avg_val,
-        "years_sems": years_sems
+        "years_sems": years_sems,
     }
     return jsonify({"status": "ok", "stats": stats}), 200
 
@@ -113,7 +124,12 @@ def admin_create_year_sem():
     department_key = resolve_department_key_from_request(data, admin_user_id)
 
     if not department_key:
-        return jsonify({"msg": "department_key missing and admin has no assigned department"}), 400
+        return (
+            jsonify(
+                {"msg": "department_key missing and admin has no assigned department"}
+            ),
+            400,
+        )
     if not name or type_ not in ("year", "sem"):
         return jsonify({"msg": "Invalid name or type"}), 422
 
@@ -127,17 +143,28 @@ def admin_create_year_sem():
         "type": type_,
         "start_month": start_month,
         "end_month": end_month,
-        "created_at": datetime.utcnow()
+        "created_at": datetime.utcnow(),
     }
     mongo.db.years_sems.insert_one(year_sem)
-    mongo.db.logs.insert_one({
-        "action": f"{type_.capitalize()} Created (Admin)",
-        "department_key": department_key,
-        "name": name,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
-    return jsonify({"status": "ok", "msg": f'{type_.capitalize()} "{name}" created', "data": year_sem}), 201
+    mongo.db.logs.insert_one(
+        {
+            "action": f"{type_.capitalize()} Created (Admin)",
+            "department_key": department_key,
+            "name": name,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": f'{type_.capitalize()} "{name}" created',
+                "data": year_sem,
+            }
+        ),
+        201,
+    )
 
 
 # -------------------------
@@ -160,23 +187,27 @@ def create_course():
         return jsonify({"msg": "department_key and course_name required"}), 422
 
     # generate a short course_id
-    course_id = "CRS-" + ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
+    course_id = "CRS-" + "".join(
+        random.choices(string.ascii_uppercase + string.digits, k=6)
+    )
     course = {
         "course_id": course_id,
         "name": name,
         "code": code,
         "department_key": department_key,
         "year_sem_name": year_sem_name,
-        "created_at": datetime.utcnow()
+        "created_at": datetime.utcnow(),
     }
     mongo.db.courses.insert_one(course)
-    mongo.db.logs.insert_one({
-        "action": "Course Created",
-        "course_id": course_id,
-        "department_key": department_key,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Course Created",
+            "course_id": course_id,
+            "department_key": department_key,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
     return jsonify({"status": "ok", "msg": "Course created", "course": course}), 201
 
 
@@ -187,6 +218,7 @@ def create_course():
 @jwt_required()
 @role_required("Admin")
 def assign_teacher():
+    print("Incoming:", teacher_id, course_id, department_key)
     admin_user_id = get_jwt_identity()
     if isinstance(admin_user_id, dict):
         admin_user_id = admin_user_id.get("user_id")
@@ -200,42 +232,46 @@ def assign_teacher():
         return jsonify({"msg": "Missing fields"}), 422
 
     # Prevent duplicates
-    if mongo.db.teacher_assignments.find_one({"teacher_id": teacher_id, "course_id": course_id}):
+    if mongo.db.teacher_assignments.find_one(
+        {"teacher_id": teacher_id, "course_id": course_id}
+    ):
         return jsonify({"msg": "Teacher already assigned to this course"}), 400
-    
+
     # 🔥 WORKLOAD PROTECTION
-    count = mongo.db.teacher_assignments.count_documents({
-        "teacher_id": teacher_id
-    })
-    
+    count = mongo.db.teacher_assignments.count_documents({"teacher_id": teacher_id})
+
     teacher = mongo.db.users.find_one({"user_id": teacher_id})
 
     max_load = teacher.get("max_load", 6)
 
     if count >= max_load:
-        return jsonify({
-        "msg": f"Teacher workload exceeded (max {max_load} courses)"
-    }), 400
-
+        return (
+            jsonify({"msg": f"Teacher workload exceeded (max {max_load} courses)"}),
+            400,
+        )
 
     assignment = {
         "teacher_id": teacher_id,
         "course_id": course_id,
         "department_key": department_key,
-        "assigned_at": datetime.utcnow()
+        "assigned_at": datetime.utcnow(),
     }
-    
-    
-    mongo.db.teacher_assignments.insert_one(assignment)
-    mongo.db.logs.insert_one({
-        "action": "Teacher Assigned",
-        "teacher_id": teacher_id,
-        "course_id": course_id,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
 
-    return jsonify({"status": "ok", "msg": "Teacher assigned", "assignment": assignment}), 200
+    mongo.db.teacher_assignments.insert_one(assignment)
+    mongo.db.logs.insert_one(
+        {
+            "action": "Teacher Assigned",
+            "teacher_id": teacher_id,
+            "course_id": course_id,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
+
+    return (
+        jsonify({"status": "ok", "msg": "Teacher assigned", "assignment": assignment}),
+        200,
+    )
 
 
 @admin_bp.route("/assigned-teachers", methods=["GET"])
@@ -248,10 +284,17 @@ def view_assigned_teachers():
 
     department_key = get_admin_department_key(admin_user_id)
     assignments = list(
-        mongo.db.teacher_assignments.find({"department_key": department_key}, {"_id": 0})
+        mongo.db.teacher_assignments.find(
+            {"department_key": department_key}, {"_id": 0}
+        )
     )
 
-    return jsonify({"status": "ok", "count": len(assignments), "assignments": assignments}), 200
+    return (
+        jsonify(
+            {"status": "ok", "count": len(assignments), "assignments": assignments}
+        ),
+        200,
+    )
 
 
 @admin_bp.route("/unassign-teacher", methods=["DELETE"])
@@ -269,17 +312,21 @@ def unassign_teacher():
     if not (teacher_id and course_id):
         return jsonify({"msg": "teacher_id and course_id required"}), 422
 
-    res = mongo.db.teacher_assignments.delete_one({"teacher_id": teacher_id, "course_id": course_id})
+    res = mongo.db.teacher_assignments.delete_one(
+        {"teacher_id": teacher_id, "course_id": course_id}
+    )
     if res.deleted_count == 0:
         return jsonify({"msg": "No such assignment found"}), 404
 
-    mongo.db.logs.insert_one({
-        "action": "Teacher Unassigned",
-        "teacher_id": teacher_id,
-        "course_id": course_id,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Teacher Unassigned",
+            "teacher_id": teacher_id,
+            "course_id": course_id,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
 
     return jsonify({"status": "ok", "msg": "Teacher unassigned"}), 200
 
@@ -303,11 +350,10 @@ def create_student():
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
-    
-    if not mongo.db.years_sems.find_one({
-        "_id": ObjectId(year_sem_id),
-        "department_key": department_key
-    }):
+
+    if not mongo.db.years_sems.find_one(
+        {"_id": ObjectId(year_sem_id), "department_key": department_key}
+    ):
         return jsonify({"msg": "Invalid semester/year"}), 400
 
     # check unique email
@@ -326,17 +372,28 @@ def create_student():
         "department_key": department_key,
         "year_sem_id": ObjectId(year_sem_id),
         "created_at": datetime.utcnow(),
-        "is_active": True
+        "is_active": True,
     }
     mongo.db.users.insert_one(student_doc)
-    mongo.db.logs.insert_one({
-        "action": "Student Created",
-        "user_id": user_id,
-        "department_key": department_key,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
-    return jsonify({"status": "ok", "msg": "Student created", "student": {"user_id": user_id, "full_name": full_name, "email": email}}), 201
+    mongo.db.logs.insert_one(
+        {
+            "action": "Student Created",
+            "user_id": user_id,
+            "department_key": department_key,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": "Student created",
+                "student": {"user_id": user_id, "full_name": full_name, "email": email},
+            }
+        ),
+        201,
+    )
 
 
 # -------------------------
@@ -349,7 +406,11 @@ def list_update_requests():
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
     department_key = get_admin_department_key(admin_user_id)
-    reqs = list(mongo.db.update_requests.find({"department_key": department_key, "status": "Pending"}, {'_id': 0}))
+    reqs = list(
+        mongo.db.update_requests.find(
+            {"department_key": department_key, "status": "Pending"}, {"_id": 0}
+        )
+    )
     return jsonify({"count": len(reqs), "requests": reqs}), 200
 
 
@@ -376,13 +437,24 @@ def approve_request():
     if req.get("type") == "profile_update":
         mongo.db.users.update_one({"user_id": target_user_id}, {"$set": changes})
 
-    mongo.db.update_requests.update_one({"request_id": request_id}, {"$set": {"status": "Approved", "approved_by": admin_user_id, "approved_at": datetime.utcnow()}})
-    mongo.db.logs.insert_one({
-        "action": "Request Approved",
-        "request_id": request_id,
-        "by": admin_user_id,
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.update_requests.update_one(
+        {"request_id": request_id},
+        {
+            "$set": {
+                "status": "Approved",
+                "approved_by": admin_user_id,
+                "approved_at": datetime.utcnow(),
+            }
+        },
+    )
+    mongo.db.logs.insert_one(
+        {
+            "action": "Request Approved",
+            "request_id": request_id,
+            "by": admin_user_id,
+            "timestamp": datetime.utcnow(),
+        }
+    )
     return jsonify({"status": "ok", "msg": "Request approved"}), 200
 
 
@@ -403,14 +475,26 @@ def reject_request():
     if not req:
         return jsonify({"msg": "Invalid request_id"}), 404
 
-    mongo.db.update_requests.update_one({"request_id": request_id}, {"$set": {"status": "Rejected", "rejected_by": admin_user_id, "rejected_at": datetime.utcnow(), "rejected_reason": reason}})
-    mongo.db.logs.insert_one({
-        "action": "Request Rejected",
-        "request_id": request_id,
-        "by": admin_user_id,
-        "reason": reason,
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.update_requests.update_one(
+        {"request_id": request_id},
+        {
+            "$set": {
+                "status": "Rejected",
+                "rejected_by": admin_user_id,
+                "rejected_at": datetime.utcnow(),
+                "rejected_reason": reason,
+            }
+        },
+    )
+    mongo.db.logs.insert_one(
+        {
+            "action": "Request Rejected",
+            "request_id": request_id,
+            "by": admin_user_id,
+            "reason": reason,
+            "timestamp": datetime.utcnow(),
+        }
+    )
     return jsonify({"status": "ok", "msg": "Request rejected"}), 200
 
 
@@ -437,21 +521,16 @@ def promote_students():
 
     # Get department semesters sorted
     semesters = list(
-        mongo.db.years_sems.find(
-            {"department_key": dept_key},
-            {"_id": 1, "name": 1}
-        )
+        mongo.db.years_sems.find({"department_key": dept_key}, {"_id": 1, "name": 1})
     )
 
     semesters.sort(key=lambda x: x["name"])
 
     for student_id in ids:
 
-        student = mongo.db.users.find_one({
-            "user_id": student_id,
-            "role": "Student",
-            "department_key": dept_key
-        })
+        student = mongo.db.users.find_one(
+            {"user_id": student_id, "role": "Student", "department_key": dept_key}
+        )
 
         if not student:
             continue
@@ -460,8 +539,7 @@ def promote_students():
 
         # Find index
         current_index = next(
-            (i for i, s in enumerate(semesters) if s["_id"] == current_id),
-            None
+            (i for i, s in enumerate(semesters) if s["_id"] == current_id), None
         )
 
         if current_index is None:
@@ -475,18 +553,14 @@ def promote_students():
 
         mongo.db.users.update_one(
             {"user_id": student_id},
-            {"$set": {
-                "year_sem_id": next_sem,
-                "updated_at": datetime.utcnow()
-            }}
+            {"$set": {"year_sem_id": next_sem, "updated_at": datetime.utcnow()}},
         )
 
         modified_count += 1
 
-    return jsonify({
-        "status": "ok",
-        "msg": f"Promoted {modified_count} students"
-    }), 200
+    return jsonify({"status": "ok", "msg": f"Promoted {modified_count} students"}), 200
+
+
 # -------------------------
 # Reports / Export (PDF if available)
 # -------------------------
@@ -502,10 +576,24 @@ def export_report():
         return jsonify({"msg": "Admin has no assigned department"}), 403
 
     # gather summary data
-    students = list(mongo.db.users.find({"role": "Student", "department_key": department_key}, {"_id": 0, "password": 0}))
-    teachers = list(mongo.db.users.find({"role": "Teacher", "department_key": department_key}, {"_id": 0, "password": 0}))
-    courses = list(mongo.db.courses.find({"department_key": department_key}, {"_id": 0}))
-    years_sems = list(mongo.db.years_sems.find({"department_key": department_key}, {"_id": 0}))
+    students = list(
+        mongo.db.users.find(
+            {"role": "Student", "department_key": department_key},
+            {"_id": 0, "password": 0},
+        )
+    )
+    teachers = list(
+        mongo.db.users.find(
+            {"role": "Teacher", "department_key": department_key},
+            {"_id": 0, "password": 0},
+        )
+    )
+    courses = list(
+        mongo.db.courses.find({"department_key": department_key}, {"_id": 0})
+    )
+    years_sems = list(
+        mongo.db.years_sems.find({"department_key": department_key}, {"_id": 0})
+    )
 
     report_data = {
         "department_key": department_key,
@@ -530,17 +618,36 @@ def export_report():
         p.drawString(30, y, "Years / Semesters:")
         for ys in years_sems:
             y -= 15
-            p.drawString(40, y, f"- {ys.get('name')} ({ys.get('type')}) {ys.get('start_month','')} to {ys.get('end_month','')}")
+            p.drawString(
+                40,
+                y,
+                f"- {ys.get('name')} ({ys.get('type')}) {ys.get('start_month','')} to {ys.get('end_month','')}",
+            )
             if y < 80:
                 p.showPage()
                 y = 750
         p.showPage()
         p.save()
         buffer.seek(0)
-        return send_file(buffer, as_attachment=True, download_name=f"{department_key}_report.pdf", mimetype="application/pdf")
+        return send_file(
+            buffer,
+            as_attachment=True,
+            download_name=f"{department_key}_report.pdf",
+            mimetype="application/pdf",
+        )
 
     # fallback: return JSON
-    return jsonify({"status": "ok", "report": report_data, "students": students[:50], "courses": courses}), 200
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "report": report_data,
+                "students": students[:50],
+                "courses": courses,
+            }
+        ),
+        200,
+    )
 
 
 # -------------------------
@@ -567,16 +674,18 @@ def send_message():
         "subject": subject,
         "body": body,
         "status": "unread",
-        "sent_at": datetime.utcnow()
+        "sent_at": datetime.utcnow(),
     }
     mongo.db.messages.insert_one(msg)
-    mongo.db.logs.insert_one({
-        "action": "Message Sent",
-        "from": admin_user_id,
-        "to": to_user_id,
-        "subject": subject,
-        "timestamp": datetime.utcnow()
-    })
+    mongo.db.logs.insert_one(
+        {
+            "action": "Message Sent",
+            "from": admin_user_id,
+            "to": to_user_id,
+            "subject": subject,
+            "timestamp": datetime.utcnow(),
+        }
+    )
     return jsonify({"status": "ok", "msg": "Message sent"}), 201
 
 
@@ -586,8 +695,13 @@ def send_message():
 def messages_inbox():
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
-    messages = list(mongo.db.messages.find({"to_user_id": admin_user_id}, {"_id": 0}).sort("sent_at", -1).limit(50))
+    messages = list(
+        mongo.db.messages.find({"to_user_id": admin_user_id}, {"_id": 0})
+        .sort("sent_at", -1)
+        .limit(50)
+    )
     return jsonify({"count": len(messages), "messages": messages}), 200
+
 
 @admin_bp.route("/students", methods=["GET"])
 @jwt_required()
@@ -601,28 +715,24 @@ def get_students():
 
     students = list(
         mongo.db.users.find(
-            {
-                "role": "Student",
-                "department_key": dept_key
-            },
+            {"role": "Student", "department_key": dept_key},
             {
                 "_id": 0,
                 "user_id": 1,
                 "full_name": 1,
                 "email": 1,
-                "year_sem_id": 1,      # 🔥 CHANGE HERE
+                "year_sem_id": 1,  # 🔥 CHANGE HERE
                 "is_active": 1,
                 "created_at": 1,
-                "department_key": 1
-            }
+                "department_key": 1,
+            },
         )
     )
 
     # Get department years/sems
     years_sems = list(
         mongo.db.years_sems.find(
-            {"department_key": dept_key},
-            {"_id": 1, "name": 1, "type": 1}
+            {"department_key": dept_key}, {"_id": 1, "name": 1, "type": 1}
         )
     )
 
@@ -632,8 +742,7 @@ def get_students():
 
     # Attach department name
     dept = mongo.db.departments.find_one(
-        {"department_key": dept_key},
-        {"_id": 0, "name": 1}
+        {"department_key": dept_key}, {"_id": 0, "name": 1}
     )
 
     dept_name = dept.get("name") if dept else "Unknown"
@@ -648,11 +757,11 @@ def get_students():
 
         s["department_name"] = dept_name
 
-    return jsonify({
-        "status": "ok",
-        "students": students,
-        "years_sems": years_sems
-    }), 200
+    return (
+        jsonify({"status": "ok", "students": students, "years_sems": years_sems}),
+        200,
+    )
+
 
 @admin_bp.route("/toggle-student", methods=["PUT"])
 @jwt_required()
@@ -667,26 +776,19 @@ def toggle_student():
     data = request.get_json()
     user_id = data.get("student_id")
 
-    student = mongo.db.users.find_one({
-        "user_id": user_id,
-        "role": "Student",
-        "department_key": dept_key
-    })
+    student = mongo.db.users.find_one(
+        {"user_id": user_id, "role": "Student", "department_key": dept_key}
+    )
 
     if not student:
         return jsonify({"msg": "Student not found"}), 404
 
     new_status = not student.get("is_active", True)
 
-    mongo.db.users.update_one(
-        {"user_id": user_id},
-        {"$set": {"is_active": new_status}}
-    )
+    mongo.db.users.update_one({"user_id": user_id}, {"$set": {"is_active": new_status}})
 
-    return jsonify({
-        "status": "ok",
-        "is_active": new_status
-    }), 200
+    return jsonify({"status": "ok", "is_active": new_status}), 200
+
 
 @admin_bp.route("/students/<student_id>", methods=["PUT"])
 @jwt_required()
@@ -704,11 +806,9 @@ def update_student(student_id):
     email = data.get("email")
     year_sem_id = data.get("year_sem_id")
 
-    student = mongo.db.users.find_one({
-        "user_id": student_id,
-        "role": "Student",
-        "department_key": dept_key
-    })
+    student = mongo.db.users.find_one(
+        {"user_id": student_id, "role": "Student", "department_key": dept_key}
+    )
 
     if not student:
         return jsonify({"msg": "Student not found"}), 404
@@ -724,16 +824,11 @@ def update_student(student_id):
     if year_sem_id:
         update_fields["year_sem_id"] = ObjectId(year_sem_id)
 
-    mongo.db.users.update_one(
-        {"user_id": student_id},
-        {"$set": update_fields}
-    )
+    mongo.db.users.update_one({"user_id": student_id}, {"$set": update_fields})
 
-    return jsonify({
-        "status": "ok",
-        "msg": "Student updated successfully"
-    }), 200
-    
+    return jsonify({"status": "ok", "msg": "Student updated successfully"}), 200
+
+
 @admin_bp.route("/students/<student_id>", methods=["DELETE"])
 @jwt_required()
 @role_required("Admin")
@@ -744,19 +839,15 @@ def delete_student(student_id):
 
     dept_key = get_admin_department_key(admin_user_id)
 
-    result = mongo.db.users.delete_one({
-        "user_id": student_id,
-        "role": "Student",
-        "department_key": dept_key
-    })
+    result = mongo.db.users.delete_one(
+        {"user_id": student_id, "role": "Student", "department_key": dept_key}
+    )
 
     if result.deleted_count == 0:
         return jsonify({"msg": "Student not found"}), 404
 
-    return jsonify({
-        "status": "ok",
-        "msg": "Student deleted successfully"
-    }), 200
+    return jsonify({"status": "ok", "msg": "Student deleted successfully"}), 200
+
 
 @admin_bp.route("/change-student-password", methods=["PUT"])
 @jwt_required()
@@ -774,30 +865,22 @@ def change_student_password():
     password = data.get("password")
 
     if not student_id or not password:
-        return jsonify({"msg":"Missing fields"}),400
+        return jsonify({"msg": "Missing fields"}), 400
 
-    student = mongo.db.users.find_one({
-        "user_id":student_id,
-        "role":"Student",
-        "department_key":dept_key
-    })
+    student = mongo.db.users.find_one(
+        {"user_id": student_id, "role": "Student", "department_key": dept_key}
+    )
 
     if not student:
-        return jsonify({"msg":"Student not found"}),404
+        return jsonify({"msg": "Student not found"}), 404
 
     hashed = hash_password(password)
 
-    mongo.db.users.update_one(
-        {"user_id":student_id},
-        {"$set":{"password":hashed}}
-    )
+    mongo.db.users.update_one({"user_id": student_id}, {"$set": {"password": hashed}})
 
-    return jsonify({
-        "status":"ok",
-        "msg":"Password updated"
-    }),200
-    
-    
+    return jsonify({"status": "ok", "msg": "Password updated"}), 200
+
+
 # -------------------------
 # Create Teacher (Admin)
 # -------------------------
@@ -835,22 +918,27 @@ def create_teacher():
         "department_key": department_key,
         "created_at": datetime.utcnow(),
         "is_active": True,
-        "max_load": max_load 
+        "max_load": max_load,
     }
 
     mongo.db.users.insert_one(teacher_doc)
 
-    return jsonify({
-        "status": "ok",
-        "msg": "Teacher created",
-        "teacher": {
-            "teacher_id": teacher_id,
-            "full_name": full_name,
-            "email": email
-        }
-    }), 201
-    
-    
+    return (
+        jsonify(
+            {
+                "status": "ok",
+                "msg": "Teacher created",
+                "teacher": {
+                    "teacher_id": teacher_id,
+                    "full_name": full_name,
+                    "email": email,
+                },
+            }
+        ),
+        201,
+    )
+
+
 # -------------------------
 # Get Teachers (Admin)
 # -------------------------
@@ -866,10 +954,7 @@ def get_teachers():
 
     teachers = list(
         mongo.db.users.find(
-            {
-                "role": "Teacher",
-                "department_key": dept_key
-            },
+            {"role": "Teacher", "department_key": dept_key},
             {
                 "_id": 0,
                 "user_id": 1,
@@ -878,14 +963,13 @@ def get_teachers():
                 "created_at": 1,
                 "is_active": 1,
                 "max_load": 1,
-            }
+            },
         )
     )
 
     # department name
     dept = mongo.db.departments.find_one(
-        {"department_key": dept_key},
-        {"_id": 0, "name": 1}
+        {"department_key": dept_key}, {"_id": 0, "name": 1}
     )
 
     dept_name = dept.get("name") if dept else "Unknown"
@@ -893,22 +977,27 @@ def get_teachers():
     for t in teachers:
         t["department_name"] = dept_name
 
-        count = mongo.db.teacher_assignments.count_documents({
-            "teacher_id": t["user_id"]
-        })
+        assignments = list(mongo.db.teacher_assignments.find({
+        "teacher_id": t["user_id"]
+        }))
 
-        t["courses_assigned"] = count
+        valid_courses = set()
+
+        for a in assignments:
+            course = mongo.db.courses.find_one({"course_id": a["course_id"]})
+            if course:
+                valid_courses.add(a["course_id"])
+
+        t["courses_assigned"] = len(valid_courses)
 
         if t.get("created_at"):
             t["created_at"] = t["created_at"].isoformat()
-            
+
         t["max_load"] = t.get("max_load", 6)
 
-    return jsonify({
-        "status": "ok",
-        "teachers": teachers
-    }), 200
-    
+    return jsonify({"status": "ok", "teachers": teachers}), 200
+
+
 # -------------------------
 # Toggle Teacher Status
 # -------------------------
@@ -921,10 +1010,7 @@ def toggle_teacher():
 
     teacher_id = data.get("teacher_id")
 
-    teacher = mongo.db.users.find_one({
-        "user_id": teacher_id,
-        "role": "Teacher"
-    })
+    teacher = mongo.db.users.find_one({"user_id": teacher_id, "role": "Teacher"})
 
     if not teacher:
         return jsonify({"msg": "Teacher not found"}), 404
@@ -932,15 +1018,12 @@ def toggle_teacher():
     new_status = not teacher.get("is_active", True)
 
     mongo.db.users.update_one(
-        {"user_id": teacher_id},
-        {"$set": {"is_active": new_status}}
+        {"user_id": teacher_id}, {"$set": {"is_active": new_status}}
     )
 
-    return jsonify({
-        "status": "ok",
-        "is_active": new_status
-    }), 200
-    
+    return jsonify({"status": "ok", "is_active": new_status}), 200
+
+
 # -------------------------
 # Teacher Details
 # -------------------------
@@ -950,50 +1033,53 @@ def toggle_teacher():
 def teacher_details(teacher_id):
 
     teacher = mongo.db.users.find_one(
-        {"user_id": teacher_id, "role": "Teacher"},
-        {"_id": 0, "password": 0}
+        {"user_id": teacher_id, "role": "Teacher"}, {"_id": 0, "password": 0}
     )
 
     if not teacher:
         return jsonify({"msg": "Teacher not found"}), 404
 
     assignments = list(
-        mongo.db.teacher_assignments.find(
-            {"teacher_id": teacher_id},
-            {"_id": 0}
-        )
+        mongo.db.teacher_assignments.find({"teacher_id": teacher_id}, {"_id": 0})
     )
-    
+
     # 🔥 GET DEPARTMENT NAME
     dept = mongo.db.departments.find_one(
-    {"department_key": teacher.get("department_key")},
-    {"_id": 0, "name": 1}
-)
+        {"department_key": teacher.get("department_key")}, {"_id": 0, "name": 1}
+    )
     teacher["department_name"] = dept.get("name") if dept else "—"
 
-
-
     courses = []
+    seen = set()  # 🔥 prevent duplicates
 
     for a in assignments:
 
-        course = mongo.db.courses.find_one(
-            {"course_id": a["course_id"]},
-            {"_id": 0}
-        )
+        course_id = a.get("course_id")
+
+        if not course_id or course_id in seen:
+            continue  # skip invalid / duplicate
+
+        course = mongo.db.courses.find_one({"course_id": course_id}, {"_id": 0})
 
         if course:
             courses.append(course)
+            seen.add(course_id)
 
-    return jsonify({
-        "teacher": teacher,
-        "courses": courses,
-        "teaching_load": {
-            "courses": len(courses),
-            "max": teacher.get("max_load", 6)
-        }
-    }), 200
-    
+    return (
+        jsonify(
+            {
+                "teacher": teacher,
+                "courses": courses,
+                "teaching_load": {
+                    "courses": len(courses),
+                    "max": teacher.get("max_load", 6),
+                },
+            }
+        ),
+        200,
+    )
+
+
 # -------------------------
 # Teacher Statistics
 # -------------------------
@@ -1011,16 +1097,14 @@ def teacher_stats():
         return jsonify({"msg": "No department assigned"}), 403
 
     # ✅ ONLY THIS DEPARTMENT
-    total = mongo.db.users.count_documents({
-        "role": "Teacher",
-        "department_key": dept_key
-    })
+    total = mongo.db.users.count_documents(
+        {"role": "Teacher", "department_key": dept_key}
+    )
 
     # ✅ assignments of this department only
     assignments = list(
         mongo.db.teacher_assignments.find(
-            {"department_key": dept_key},
-            {"_id": 0, "teacher_id": 1}
+            {"department_key": dept_key}, {"_id": 0, "teacher_id": 1}
         )
     )
 
@@ -1031,12 +1115,17 @@ def teacher_stats():
     # correct unassigned
     unassigned = max(total - assigned, 0)
 
-    return jsonify({
-        "total_teachers": total,
-        "assigned_teachers": assigned,
-        "unassigned_teachers": unassigned
-    }), 200
-    
+    return (
+        jsonify(
+            {
+                "total_teachers": total,
+                "assigned_teachers": assigned,
+                "unassigned_teachers": unassigned,
+            }
+        ),
+        200,
+    )
+
 
 # -------------------------
 # Get Courses (Admin)
@@ -1060,24 +1149,21 @@ def get_courses():
                 "name": 1,
                 "code": 1,
                 "year_sem_name": 1,
-                "created_at": 1
-            }
+                "created_at": 1,
+            },
         )
     )
 
     # 🔥 Add teacher count per course (very useful for UI)
     for c in courses:
 
-        teacher_count = mongo.db.teacher_assignments.count_documents({
-            "course_id": c["course_id"]
-        })
+        teacher_count = mongo.db.teacher_assignments.count_documents(
+            {"course_id": c["course_id"]}
+        )
 
         c["teachers_assigned"] = teacher_count
 
         if c.get("created_at"):
             c["created_at"] = c["created_at"].isoformat()
 
-    return jsonify({
-        "status": "ok",
-        "courses": courses
-    }), 200
+    return jsonify({"status": "ok", "courses": courses}), 200

@@ -48,14 +48,21 @@ class TeachersManager {
         return;
       }
 
+      const assignBtn = e.target.closest(".assign-btn");
+
       if (assignBtn) {
         const teacherId = assignBtn.dataset.id;
+
+        // 🔥 SET FIRST
         document.getElementById("assignTeacherId").value = teacherId;
 
+        // 🔥 OPEN MODAL FIRST
         openModal("assignCourseModal");
 
-        // 🔥 IMPORTANT
-        this.loadCourses();
+        // 🔥 THEN LOAD COURSES (AFTER SMALL DELAY)
+        setTimeout(() => {
+          this.loadCourses();
+        }, 50);
 
         return;
       }
@@ -243,11 +250,19 @@ class TeachersManager {
 
       const teacherId = document.getElementById("assignTeacherId")?.value;
 
+      // 🔥 ADD THIS SAFETY
+      if (!teacherId) {
+        console.warn("Teacher ID missing");
+        return;
+      }
+      
       // 🔥 GET ASSIGNED COURSES FOR THIS TEACHER
       const assignedRes = await authFetch(`${API}/admin/teacher/${teacherId}`);
       const assignedData = await assignedRes.json();
 
       const assignedIds = (assignedData.courses || []).map((c) => c.course_id);
+
+      
 
       // 🔥 FILTER ONLY UNASSIGNED COURSES
       const available = this.courses.filter(
