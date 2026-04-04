@@ -353,3 +353,31 @@ function showToast(message, type = "info") {
     setTimeout(() => toast.remove(), 300);
   }, 2500);
 }
+
+// ==========================
+// GLOBAL LOADER
+// ==========================
+
+function showLoader() {
+  let loader = document.getElementById("globalLoader");
+
+  if (!loader) {
+    loader = document.createElement("div");
+    loader.id = "globalLoader";
+
+    loader.innerHTML = `
+      <div class="loader-backdrop">
+        <div class="loader-spinner"></div>
+      </div>
+    `;
+
+    document.body.appendChild(loader);
+  }
+
+  loader.style.display = "flex";
+}
+
+function hideLoader() {
+  const loader = document.getElementById("globalLoader");
+  if (loader) loader.style.display = "none";
+}

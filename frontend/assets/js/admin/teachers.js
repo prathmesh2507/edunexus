@@ -228,6 +228,8 @@ class TeachersManager {
 
   async loadTeachers() {
     try {
+      showLoader();
+
       const dept = localStorage.getItem("department_key");
       if (!dept) return;
       const res = await authFetch(`${API}/admin/teachers`);
@@ -246,52 +248,75 @@ class TeachersManager {
       this.render();
     } catch {
       this.renderEmpty("Failed to load teachers");
+    } finally {
+      hideLoader();
     }
   }
 
   async loadCourses() {
-    try {
-      const res = await authFetch(`${API}/admin/courses`);
-      const data = await res.json();
+  try {
+    const select = document.getElementById("courseSelect");
+    select.innerHTML = `<option>Loading...</option>`;
 
-      this.courses = data.courses || [];
+    const res = await authFetch(`${API}/admin/courses`);
+    const data = await res.json();
 
-      const select = document.getElementById("courseSelect");
+    this.courses = data.courses || [];
 
-      console.log("COURSES:", data.courses);
+    if (!this.courses.length) {
+      select.innerHTML = `<option disabled>No courses found</option>`;
+      return;
+    }
 
-      if (!this.courses.length) {
-        select.innerHTML = `<option disabled selected>No courses found</option>`;
-        return;
-      }
+    select.innerHTML = this.courses.map(c => `
+      <option value="${c.course_id}">
+        ${c.name} (${c.year_sem_name || "N/A"})
+      </option>
+    `).join("");
 
-      // ✅ SHOW ALL COURSES (NO FILTER)
-      select.innerHTML = this.courses
-        .map(
-          (c) => `
-  <option value="${c.course_id}">
-    ${c.name} (${c.year_sem_name || "N/A"})
-  </option>
-`,
-        )
-        .join("");
-    } catch {}
+  } catch {
+    select.innerHTML = `<option>Error loading courses</option>`;
   }
+}
 
   async loadStats() {
     try {
       const res = await authFetch(`${API}/admin/teacher-stats`);
       const data = await res.json();
 
-      document.getElementById("totalTeachers").innerText =
-        data.total_teachers || 0;
-      document.getElementById("assignedTeachers").innerText =
-        data.assigned_teachers || 0;
-      document.getElementById("unassignedTeachers").innerText = Math.max(
+      const total = data.total_teachers || 0;
+      const assigned = data.assigned_teachers || 0;
+      const unassigned = data.unassigned_teachers || 0;
+
+      this.animateValue(document.getElementById("totalTeachers"), 0, total);
+      this.animateValue(
+        document.getElementById("assignedTeachers"),
         0,
-        data.unassigned_teachers || 0,
+        assigned,
       );
-    } catch {}
+      this.animateValue(
+        document.getElementById("unassignedTeachers"),
+        0,
+        unassigned,
+      );
+    } catch (err) {
+      console.error("Stats error:", err);
+    }
+  }
+
+  animateValue(el, start, end, duration = 400) {
+    let startTime = null;
+
+    const step = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+
+      const progress = Math.min((timestamp - startTime) / duration, 1);
+      el.innerText = Math.floor(progress * (end - start) + start);
+
+      if (progress < 1) requestAnimationFrame(step);
+    };
+
+    requestAnimationFrame(step);
   }
 
   /* ================= FILTER ================= */
@@ -360,7 +385,7 @@ class TeachersManager {
 
   async loadExpandedRow(t) {
     const tr = document.createElement("tr");
-    tr.className = "student-details-row active";
+    tr.className = "student-details-row ";
 
     tr.innerHTML = `<td colspan="7">Loading...</td>`;
     this.tbody.appendChild(tr);
@@ -474,12 +499,19 @@ class TeachersManager {
 
   renderEmpty(msg) {
     this.tbody.innerHTML = `
-      <tr>
-        <td colspan="7" class="empty-state">${msg}</td>
-      </tr>`;
-    this.count.innerText = 0;
+  ${Array(5)
+    .fill(
+      `
+    <tr class="skeleton-row">
+      <td colspan="7">
+        <div class="skeleton-line"></div>
+      </td>
+    </tr>
+  `,
+    )
+    .join("")}
+`;
   }
-
   toggleExpand(id) {
     this.expandedId = this.expandedId === id ? null : id;
     this.render();
