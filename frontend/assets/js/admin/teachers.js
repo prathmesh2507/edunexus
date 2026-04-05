@@ -41,7 +41,7 @@ class TeachersManager {
     });
 
     // CLICK EVENTS
-    this.tbody?.addEventListener("click", (e) => {
+    this.tbody?.addEventListener("click", async (e) => {
       const expandBtn = e.target.closest(".expand-toggle");
       if (expandBtn) {
         this.toggleExpand(expandBtn.dataset.id);
@@ -63,6 +63,21 @@ class TeachersManager {
         setTimeout(() => {
           this.loadCourses();
         }, 50);
+
+        return;
+      }
+
+      const unassignMainBtn = e.target.closest(".unassign-main-btn");
+
+      if (unassignMainBtn) {
+        const teacher_id = unassignMainBtn.dataset.id;
+
+        document.getElementById("unassignTeacherId").value = teacher_id;
+
+        openModal("unassignCourseModal");
+
+        // 🔥 Load assigned courses
+        await this.loadAssignedCoursesForUnassign(teacher_id);
 
         return;
       }
@@ -254,30 +269,33 @@ class TeachersManager {
   }
 
   async loadCourses() {
-  try {
-    const select = document.getElementById("courseSelect");
-    select.innerHTML = `<option>Loading...</option>`;
+    try {
+      const select = document.getElementById("courseSelect");
+      select.innerHTML = `<option>Loading...</option>`;
 
-    const res = await authFetch(`${API}/admin/courses`);
-    const data = await res.json();
+      const res = await authFetch(`${API}/admin/courses`);
+      const data = await res.json();
 
-    this.courses = data.courses || [];
+      this.courses = data.courses || [];
 
-    if (!this.courses.length) {
-      select.innerHTML = `<option disabled>No courses found</option>`;
-      return;
-    }
+      if (!this.courses.length) {
+        select.innerHTML = `<option disabled>No courses found</option>`;
+        return;
+      }
 
-    select.innerHTML = this.courses.map(c => `
+      select.innerHTML = this.courses
+        .map(
+          (c) => `
       <option value="${c.course_id}">
         ${c.name} (${c.year_sem_name || "N/A"})
       </option>
-    `).join("");
-
-  } catch {
-    select.innerHTML = `<option>Error loading courses</option>`;
+    `,
+        )
+        .join("");
+    } catch {
+      select.innerHTML = `<option>Error loading courses</option>`;
+    }
   }
-}
 
   async loadStats() {
     try {
@@ -481,6 +499,10 @@ class TeachersManager {
     <div class="details-actions">
       <button class="btn-soft assign-btn" data-id="${t.id}">
         Assign Course
+      </button>
+
+      <button class="btn-danger unassign-main-btn" data-id="${t.id}">
+        Unassign Course
       </button>
 
       <button class="pill-btn">

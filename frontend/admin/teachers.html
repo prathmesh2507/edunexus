@@ -182,6 +182,29 @@ data-page-description="Manage teachers and course assignments">
   </div>
 </div>
 
+<!-- UNASSIGN COURSE MODAL -->
+<div id="unassignCourseModal" class="modal-backdrop">
+  <div class="modal-card modal-animate">
+
+    <div class="modal-header">
+      <h3>Unassign Course</h3>
+      <button class="modal-close" data-close-modal="unassignCourseModal">×</button>
+    </div>
+
+    <form id="unassignCourseForm" class="modal-form">
+      <input type="hidden" id="unassignTeacherId">
+
+      <select id="unassignCourseSelect" required></select>
+
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="unassignCourseModal">Cancel</button>
+        <button type="submit" class="btn-danger">Unassign</button>
+      </div>
+    </form>
+
+  </div>
+</div>
+
 <!-- GLOBAL JS -->
 <script src="/assets/js/login-js/auth.js"></script>
 <script src="/assets/js/admin/global.js"></script>
