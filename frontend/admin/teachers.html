@@ -205,6 +205,71 @@ data-page-description="Manage teachers and course assignments">
   </div>
 </div>
 
+<!-- EDIT TEACHER MODAL -->
+<div id="editTeacherModal" class="modal-backdrop">
+  <div class="modal-card modal-animate">
+
+    <div class="modal-header">
+      <h3>Edit Teacher</h3>
+      <button class="modal-close" data-close-modal="editTeacherModal">×</button>
+    </div>
+
+    <form id="editTeacherForm" class="modal-form grid-2">
+
+      <input type="hidden" id="editTeacherId">
+
+      <div class="form-group">
+        <label>Full Name</label>
+        <input id="editTeacherName" required />
+      </div>
+
+      <div class="form-group">
+        <label>Email</label>
+        <input id="editTeacherEmail" type="email" required />
+      </div>
+
+      <div class="form-group">
+        <label>Max Load</label>
+        <input id="editTeacherMaxLoad" type="number" min="1" max="10" />
+      </div>
+
+      <div class="form-actions full-width">
+        <button type="button" class="btn-soft" data-close-modal="editTeacherModal">
+          Cancel
+        </button>
+        <button type="submit" class="btn-gold">
+          Update
+        </button>
+      </div>
+
+    </form>
+
+  </div>
+</div>
+
+<!-- CHANGE PASSWORD MODAL -->
+<div id="changePasswordModal" class="modal-backdrop">
+  <div class="modal-card modal-animate">
+
+    <div class="modal-header">
+      <h3>Change Password</h3>
+      <button class="modal-close" data-close-modal="changePasswordModal">×</button>
+    </div>
+
+    <form id="changePasswordForm" class="modal-form">
+      <input type="hidden" id="changeTeacherId">
+
+      <input type="password" id="newPassword" placeholder="New Password" required />
+
+      <div class="form-actions">
+        <button type="button" class="btn-soft" data-close-modal="changePasswordModal">Cancel</button>
+        <button type="submit" class="btn-warning">Update</button>
+      </div>
+    </form>
+
+  </div>
+</div>
+
 <!-- GLOBAL JS -->
 <script src="/assets/js/login-js/auth.js"></script>
 <script src="/assets/js/admin/global.js"></script>

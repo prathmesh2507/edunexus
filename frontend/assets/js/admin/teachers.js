@@ -81,6 +81,46 @@ class TeachersManager {
 
         return;
       }
+
+      const editBtn = e.target.closest(".edit-btn");
+
+      if (editBtn) {
+        const teacher_id = editBtn.dataset.id;
+
+        document.getElementById("editTeacherId").value = teacher_id;
+
+        try {
+          const res = await authFetch(`${API}/admin/teacher/${teacher_id}`);
+          const data = await res.json();
+
+          const teacher = data.teacher;
+
+          // 🔥 Prefill form
+          document.getElementById("editTeacherName").value =
+            teacher.full_name || "";
+          document.getElementById("editTeacherEmail").value =
+            teacher.email || "";
+          document.getElementById("editTeacherMaxLoad").value =
+            data.teaching_load?.max || 6;
+
+          openModal("editTeacherModal");
+        } catch {
+          showToast("Failed to load teacher", "error");
+        }
+
+        return;
+      }
+
+      const changePassBtn = e.target.closest(".change-pass-btn");
+
+      if (changePassBtn) {
+        const teacher_id = changePassBtn.dataset.id;
+
+        document.getElementById("changeTeacherId").value = teacher_id;
+
+        openModal("changePasswordModal");
+        return;
+      }
     });
 
     // ✅ SEPARATE CHANGE LISTENER
@@ -224,6 +264,7 @@ class TeachersManager {
         }
       });
 
+    /* UNASSIGN COURSE */
     document
       .getElementById("unassignCourseForm")
       ?.addEventListener("submit", async (e) => {
@@ -255,6 +296,82 @@ class TeachersManager {
 
           this.expandedId = teacher_id;
           this.render();
+        } catch (err) {
+          showToast(err.message || "Failed", "error");
+        }
+      });
+
+    document
+      .getElementById("editTeacherForm")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const teacher_id = document.getElementById("editTeacherId").value;
+        const full_name = document
+          .getElementById("editTeacherName")
+          .value.trim();
+        const email = document.getElementById("editTeacherEmail").value.trim();
+        const max_load = parseInt(
+          document.getElementById("editTeacherMaxLoad").value,
+        );
+
+        if (!full_name || !email) {
+          showToast("Fill all fields", "error");
+          return;
+        }
+
+        try {
+          const res = await authFetch(`${API}/admin/update-teacher`, {
+            method: "PUT",
+            body: JSON.stringify({
+              teacher_id,
+              full_name,
+              email,
+              max_load,
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg);
+
+          showToast("Teacher updated", "success");
+
+          closeModal("editTeacherModal");
+
+          await this.loadTeachers();
+          await this.loadStats();
+
+          this.expandedId = teacher_id;
+          this.render();
+        } catch (err) {
+          showToast(err.message || "Failed", "error");
+        }
+      });
+
+    document
+      .getElementById("changePasswordForm")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const teacher_id = document.getElementById("changeTeacherId").value;
+        const password = document.getElementById("newPassword").value.trim();
+
+        if (!password) {
+          showToast("Enter password", "error");
+          return;
+        }
+
+        try {
+          const res = await authFetch(`${API}/admin/change-teacher-password`, {
+            method: "PUT",
+            body: JSON.stringify({ teacher_id, password }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg);
+
+          showToast("Password updated", "success");
+          closeModal("changePasswordModal");
         } catch (err) {
           showToast(err.message || "Failed", "error");
         }
@@ -334,31 +451,34 @@ class TeachersManager {
   }
 
   async loadAssignedCoursesForUnassign(teacher_id) {
-  const select = document.getElementById("unassignCourseSelect");
+    const select = document.getElementById("unassignCourseSelect");
 
-  select.innerHTML = `<option>Loading...</option>`;
+    select.innerHTML = `<option>Loading...</option>`;
 
-  try {
-    const res = await authFetch(`${API}/admin/teacher/${teacher_id}`);
-    const data = await res.json();
+    try {
+      const res = await authFetch(`${API}/admin/teacher/${teacher_id}`);
+      const data = await res.json();
 
-    const courses = data.courses || [];
+      const courses = data.courses || [];
 
-    if (!courses.length) {
-      select.innerHTML = `<option disabled>No courses assigned</option>`;
-      return;
-    }
+      if (!courses.length) {
+        select.innerHTML = `<option disabled>No courses assigned</option>`;
+        return;
+      }
 
-    select.innerHTML = courses.map(c => `
+      select.innerHTML = courses
+        .map(
+          (c) => `
       <option value="${c.course_id}">
         ${c.name}
       </option>
-    `).join("");
-
-  } catch {
-    select.innerHTML = `<option>Error loading</option>`;
+    `,
+        )
+        .join("");
+    } catch {
+      select.innerHTML = `<option>Error loading</option>`;
+    }
   }
-}
 
   async loadStats() {
     try {
@@ -428,6 +548,7 @@ class TeachersManager {
         this.loadExpandedRow(t);
       }
     });
+    setTimeout(() => this.updateExpandIcons(), 50);
   }
 
   renderRow(t) {
@@ -529,6 +650,18 @@ class TeachersManager {
         <strong>${load.max}</strong>
       </div>
 
+      <div class="details-actions">
+
+      <button class="btn-soft edit-btn" data-id="${t.id}">
+        Edit Details
+      </button>
+
+      <button class="btn-warning change-pass-btn" data-id="${t.id}">
+        Change Password
+      </button>
+
+    </div>
+
     </div>
 
     <div class="details-divider"></div>
@@ -568,10 +701,6 @@ class TeachersManager {
         Unassign Course
       </button>
 
-      <button class="pill-btn">
-        Edit Details
-      </button>
-
     </div>
 
   </div>
@@ -600,17 +729,16 @@ class TeachersManager {
   toggleExpand(id) {
     this.expandedId = this.expandedId === id ? null : id;
     this.render();
+  }
 
-    // rotate arrow
-    setTimeout(() => {
-      document.querySelectorAll(".expand-toggle").forEach((btn) => {
-        if (btn.dataset.id === this.expandedId) {
-          btn.classList.add("active");
-        } else {
-          btn.classList.remove("active");
-        }
-      });
-    }, 0);
+  updateExpandIcons() {
+    document.querySelectorAll(".expand-toggle").forEach((btn) => {
+      if (btn.dataset.id === this.expandedId) {
+        btn.classList.add("active");
+      } else {
+        btn.classList.remove("active");
+      }
+    });
   }
 }
 

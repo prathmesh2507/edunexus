@@ -1180,3 +1180,93 @@ def get_courses():
             c["created_at"] = c["created_at"].isoformat()
 
     return jsonify({"status": "ok", "courses": courses}), 200
+
+
+# -------------------------
+# Update Teacher (Admin)
+# -------------------------
+@admin_bp.route("/update-teacher", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def update_teacher():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    data = request.get_json() or {}
+
+    teacher_id = data.get("teacher_id")
+    full_name = data.get("full_name")
+    email = data.get("email")
+    max_load = data.get("max_load")
+
+    if not teacher_id:
+        return jsonify({"msg": "teacher_id required"}), 422
+
+    teacher = mongo.db.users.find_one({
+        "user_id": teacher_id,
+        "role": "Teacher",
+        "department_key": dept_key
+    })
+
+    if not teacher:
+        return jsonify({"msg": "Teacher not found"}), 404
+
+    update_fields = {}
+
+    if full_name:
+        update_fields["full_name"] = full_name
+
+    if email:
+        update_fields["email"] = email
+
+    if max_load is not None:
+        update_fields["max_load"] = int(max_load)
+
+    mongo.db.users.update_one(
+        {"user_id": teacher_id},
+        {"$set": update_fields}
+    )
+
+    return jsonify({
+        "status": "ok",
+        "msg": "Teacher updated successfully"
+    }), 200
+    
+    
+@admin_bp.route("/change-teacher-password", methods=["PUT"])
+@jwt_required()
+@role_required("Admin")
+def change_teacher_password():
+
+    jwt_sub = get_jwt_identity()
+    admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
+
+    dept_key = get_admin_department_key(admin_user_id)
+
+    data = request.get_json()
+    teacher_id = data.get("teacher_id")
+    password = data.get("password")
+
+    if not teacher_id or not password:
+        return jsonify({"msg": "Missing fields"}), 400
+
+    teacher = mongo.db.users.find_one({
+        "user_id": teacher_id,
+        "role": "Teacher",
+        "department_key": dept_key
+    })
+
+    if not teacher:
+        return jsonify({"msg": "Teacher not found"}), 404
+
+    hashed = hash_password(password)
+
+    mongo.db.users.update_one(
+        {"user_id": teacher_id},
+        {"$set": {"password": hashed}}
+    )
+
+    return jsonify({"status": "ok", "msg": "Password updated"}), 200
