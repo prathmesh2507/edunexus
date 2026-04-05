@@ -224,6 +224,42 @@ class TeachersManager {
         }
       });
 
+    document
+      .getElementById("unassignCourseForm")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const teacher_id = document.getElementById("unassignTeacherId").value;
+        const course_id = document.getElementById("unassignCourseSelect").value;
+
+        if (!course_id) {
+          showToast("Select course", "error");
+          return;
+        }
+
+        try {
+          const res = await authFetch(`${API}/admin/unassign-teacher`, {
+            method: "DELETE",
+            body: JSON.stringify({ teacher_id, course_id }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg);
+
+          showToast("Course unassigned", "success");
+
+          closeModal("unassignCourseModal");
+
+          await this.loadTeachers();
+          await this.loadStats();
+
+          this.expandedId = teacher_id;
+          this.render();
+        } catch (err) {
+          showToast(err.message || "Failed", "error");
+        }
+      });
+
     // 👁 PASSWORD TOGGLE
     document.getElementById("togglePassword")?.addEventListener("click", () => {
       const input = document.getElementById("teacherPassword");
@@ -296,6 +332,33 @@ class TeachersManager {
       select.innerHTML = `<option>Error loading courses</option>`;
     }
   }
+
+  async loadAssignedCoursesForUnassign(teacher_id) {
+  const select = document.getElementById("unassignCourseSelect");
+
+  select.innerHTML = `<option>Loading...</option>`;
+
+  try {
+    const res = await authFetch(`${API}/admin/teacher/${teacher_id}`);
+    const data = await res.json();
+
+    const courses = data.courses || [];
+
+    if (!courses.length) {
+      select.innerHTML = `<option disabled>No courses assigned</option>`;
+      return;
+    }
+
+    select.innerHTML = courses.map(c => `
+      <option value="${c.course_id}">
+        ${c.name}
+      </option>
+    `).join("");
+
+  } catch {
+    select.innerHTML = `<option>Error loading</option>`;
+  }
+}
 
   async loadStats() {
     try {
