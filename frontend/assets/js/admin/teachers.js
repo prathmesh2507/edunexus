@@ -378,16 +378,24 @@ class TeachersManager {
       });
 
     // 👁 PASSWORD TOGGLE
-    document.getElementById("togglePassword")?.addEventListener("click", () => {
-      const input = document.getElementById("teacherPassword");
-      const icon = document.getElementById("togglePassword");
+    document.addEventListener("click", (e) => {
+      const toggle = e.target.closest(".toggle-pass");
+
+      if (!toggle) return;
+
+      const input = document.getElementById(toggle.dataset.target);
+      const icon = toggle.querySelector("i");
+
+      if (!input || !icon) return;
 
       if (input.type === "password") {
         input.type = "text";
-        icon.classList.add("active");
+        icon.classList.remove("ph-eye");
+        icon.classList.add("ph-eye-slash");
       } else {
         input.type = "password";
-        icon.classList.remove("active");
+        icon.classList.remove("ph-eye-slash");
+        icon.classList.add("ph-eye");
       }
     });
   }
@@ -656,7 +664,7 @@ class TeachersManager {
         Edit Details
       </button>
 
-      <button class="btn-warning change-pass-btn" data-id="${t.id}">
+      <button class="btn-soft edit-btn" data-id="${t.id}">
         Change Password
       </button>
 

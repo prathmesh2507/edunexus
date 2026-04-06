@@ -1005,3 +1005,37 @@
 .btn-warning:hover {
   background: rgba(250, 204, 21, 0.25);
 }
+
+.password-field {
+  position: relative;
+  width: 100%;
+}
+
+.password-field input {
+  width: 100%;
+  padding-right: 40px;
+}
+
+.toggle-pass {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: pointer;
+  font-size: 16px;
+  opacity: 0.7;
+  user-select: none;
+}
+
+.toggle-pass:hover {
+  opacity: 1;
+}
+
+.toggle-pass i {
+  font-size: 18px;
+  transition: 0.2s ease;
+}
+
+.toggle-pass:hover i {
+  transform: scale(1.1);
+}
