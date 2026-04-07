@@ -273,7 +273,38 @@
       </div>
     </div>
 
-    
+    <!-- CHANGE PASSWORD MODAL -->
+    <div id="changePasswordModal" class="modal-backdrop">
+      <div class="modal-card modal-animate">
+        <div class="modal-header">
+          <h3>Change Password</h3>
+          <button class="modal-close" data-close-modal="changePasswordModal">
+            ×
+          </button>
+        </div>
+
+        <form id="changePasswordForm" class="modal-form">
+          <input type="hidden" id="changeTeacherId" />
+
+          <div class="password-field">
+            <input type="password" id="newPassword" required />
+            <span class="toggle-pass" data-target="newPassword">
+              <i class="ph ph-eye"></i>
+            </span>
+          </div>
+          <div class="form-actions">
+            <button
+              type="button"
+              class="btn-soft"
+              data-close-modal="changePasswordModal"
+            >
+              Cancel
+            </button>
+            <button type="submit" class="btn-warning">Update</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <!-- GLOBAL JS -->
     <script src="/assets/js/login-js/auth.js"></script>
