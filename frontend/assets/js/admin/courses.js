@@ -1,0 +1,254 @@
+/* =====================================================
+   EduNexus Courses System — PRO VERSION
+===================================================== */
+
+class CoursesManager {
+  constructor() {
+    const dept = localStorage.getItem("department_key");
+
+    if (!dept) {
+      showToast("Session expired. Redirecting...", "error");
+      setTimeout(() => (window.location.href = "/admin/index.html"), 1500);
+      return;
+    }
+
+    this.courses = [];
+    this.filtered = [];
+
+    this.init();
+  }
+
+  async init() {
+    this.cacheDOM();
+    this.bindEvents();
+    await this.loadCourses();
+  }
+
+  cacheDOM() {
+    this.tbody = document.getElementById("coursesTableBody");
+    this.search = document.getElementById("courseSearch");
+    this.count = document.getElementById("courseCount");
+
+    this.totalCourses = document.getElementById("totalCourses");
+    this.assignedCourses = document.getElementById("assignedCourses");
+    this.unassignedCourses = document.getElementById("unassignedCourses");
+  }
+
+  bindEvents() {
+    // SEARCH
+    this.search?.addEventListener("input", () => this.applyFilters());
+
+    // OPEN ADD MODAL
+    document.getElementById("btnAddCourse")?.addEventListener("click", () => {
+      openModal("addCourseModal");
+    });
+
+    // ADD COURSE
+    document
+      .getElementById("addCourseForm")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        const course_name = document
+          .getElementById("courseName")
+          .value.trim();
+
+        const code = document.getElementById("courseCode").value.trim();
+
+        const year_sem_name = document
+          .getElementById("courseYearSem")
+          .value.trim();
+
+        if (!course_name) {
+          showToast("Course name required", "error");
+          return;
+        }
+
+        try {
+          const res = await authFetch(`${API}/admin/create-course`, {
+            method: "POST",
+            body: JSON.stringify({
+              course_name,
+              code,
+              year_sem_name,
+            }),
+          });
+
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.msg);
+
+          showToast("Course created", "success");
+
+          closeModal("addCourseModal");
+
+          await this.loadCourses();
+        } catch (err) {
+          showToast(err.message || "Failed", "error");
+        }
+      });
+
+    // VIEW DETAILS
+    this.tbody?.addEventListener("click", async (e) => {
+      const viewBtn = e.target.closest(".view-btn");
+
+      if (viewBtn) {
+        const id = viewBtn.dataset.id;
+
+        const course = this.courses.find((c) => c.id === id);
+
+        if (!course) return;
+
+        this.renderCourseDetails(course);
+        openModal("courseDetailsModal");
+      }
+    });
+  }
+
+  /* ================= LOAD ================= */
+
+  async loadCourses() {
+    try {
+      showLoader();
+
+      const res = await authFetch(`${API}/admin/courses`);
+      const data = await res.json();
+
+      this.courses = (data.courses || []).map((c) => ({
+        id: c.course_id,
+        name: c.name,
+        code: c.code || "—",
+        semester: c.year_sem_name || "—",
+        teachers: c.teachers_assigned || 0,
+      }));
+
+      this.filtered = [...this.courses];
+
+      this.render();
+      this.updateStats();
+    } catch {
+      this.renderEmpty("Failed to load courses");
+    } finally {
+      hideLoader();
+    }
+  }
+
+  /* ================= STATS ================= */
+
+  updateStats() {
+    const total = this.courses.length;
+    const assigned = this.courses.filter((c) => c.teachers > 0).length;
+    const unassigned = total - assigned;
+
+    this.totalCourses.innerText = total;
+    this.assignedCourses.innerText = assigned;
+    this.unassignedCourses.innerText = unassigned;
+  }
+
+  /* ================= FILTER ================= */
+
+  applyFilters() {
+    const val = this.search.value.toLowerCase();
+
+    this.filtered = this.courses.filter(
+      (c) =>
+        c.name.toLowerCase().includes(val) ||
+        c.id.toLowerCase().includes(val) ||
+        c.code.toLowerCase().includes(val)
+    );
+
+    this.render();
+  }
+
+  /* ================= RENDER ================= */
+
+  render() {
+    if (!this.filtered.length) return this.renderEmpty("No courses");
+
+    this.tbody.innerHTML = "";
+    this.count.innerText = this.filtered.length;
+
+    this.filtered.forEach((c) => {
+      this.tbody.appendChild(this.renderRow(c));
+    });
+  }
+
+  renderRow(c) {
+    const tr = document.createElement("tr");
+
+    tr.innerHTML = `
+      <td>
+        <button class="view-btn" data-id="${c.id}">
+          <i class="ph ph-eye"></i>
+        </button>
+      </td>
+
+      <td><span class="teacher-id-pill">${c.id}</span></td>
+      <td>${c.name}</td>
+      <td>${c.code}</td>
+      <td>${c.semester}</td>
+      <td>${c.teachers}</td>
+
+      <td>
+        <button class="btn-soft view-btn" data-id="${c.id}">
+          View
+        </button>
+      </td>
+    `;
+
+    return tr;
+  }
+
+  renderEmpty(msg) {
+    this.tbody.innerHTML = `
+      <tr>
+        <td colspan="7" class="empty-state">${msg}</td>
+      </tr>
+    `;
+  }
+
+  /* ================= DETAILS ================= */
+
+  renderCourseDetails(c) {
+    const container = document.getElementById("courseDetailsContent");
+
+    container.innerHTML = `
+      <div class="details-grid">
+
+        <div class="detail-item">
+          <span>Course ID</span>
+          <strong>${c.id}</strong>
+        </div>
+
+        <div class="detail-item">
+          <span>Name</span>
+          <strong>${c.name}</strong>
+        </div>
+
+        <div class="detail-item">
+          <span>Code</span>
+          <strong>${c.code}</strong>
+        </div>
+
+        <div class="detail-item">
+          <span>Semester</span>
+          <strong>${c.semester}</strong>
+        </div>
+
+        <div class="detail-item">
+          <span>Teachers Assigned</span>
+          <strong>${c.teachers}</strong>
+        </div>
+
+      </div>
+    `;
+  }
+}
+
+/* INIT */
+document.addEventListener("DOMContentLoaded", () => {
+  loadAdminLayout();
+  new CoursesManager();
+  AppLayout.initLayout();
+  loadProfile();
+  applyPageHeader();
+});

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Courses Management | EduNexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- GLOBAL -->
+  <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+  <!-- PAGE CSS -->
+  <link rel="stylesheet" href="/assets/css/admin/courses.css" />
+
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body
+  data-page-title="Manage Courses"
+  data-page-description="Manage subjects and course assignments"
+>
+  <div id="layout-root"></div>
+
+  <main class="main-content">
+    <div class="page-container">
+      <div class="page-stack">
+
+        <!-- HERO -->
+        <div class="card section-hero">
+          <div>
+            <div class="dept-pill">Courses • Management</div>
+            <h2>Manage Courses</h2>
+            <p>
+              Create, view, and manage subjects across semesters.
+            </p>
+          </div>
+
+          <button id="btnAddCourse" class="btn-gold">
+            <i class="ph ph-book-open"></i>
+            Add Course
+          </button>
+        </div>
+
+        <!-- TOOLBAR -->
+        <div class="card students-toolbar">
+          <div class="toolbar-left">
+            <input
+              id="courseSearch"
+              class="search-input"
+              placeholder="Search courses..."
+            />
+          </div>
+
+          <div class="toolbar-right">
+            <span class="counter-label">
+              <span id="courseCount">0</span> Courses
+            </span>
+          </div>
+        </div>
+
+        <!-- STATS -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span>Total Courses</span>
+            <h3 id="totalCourses">0</h3>
+          </div>
+
+          <div class="stat-card">
+            <span>Assigned</span>
+            <h3 id="assignedCourses">0</h3>
+          </div>
+
+          <div class="stat-card">
+            <span>Unassigned</span>
+            <h3 id="unassignedCourses">0</h3>
+          </div>
+        </div>
+
+        <!-- TABLE -->
+        <div class="card students-table-card">
+          <div class="section-header">
+            <h2 class="section-title">Courses Overview</h2>
+          </div>
+
+          <div class="table-wrapper">
+            <div class="table-inner-scroll">
+              <table class="table students-table">
+                <thead>
+                  <tr>
+                    <th style="width: 50px"></th>
+                    <th>Course ID</th>
+                    <th>Name</th>
+                    <th>Code</th>
+                    <th>Semester</th>
+                    <th>Teachers</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+
+                <tbody id="coursesTableBody">
+                  <tr>
+                    <td colspan="7" class="empty-state">Loading...</td>
+                  </tr>
+                </tbody>
+
+              </table>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- ================= MODALS ================= -->
+
+  <!-- ADD COURSE -->
+  <div id="addCourseModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Create Course</h3>
+        <button class="modal-close" data-close-modal="addCourseModal">×</button>
+      </div>
+
+      <form id="addCourseForm" class="modal-form grid-2">
+
+        <div class="form-group">
+          <label>Course Name</label>
+          <input id="courseName" placeholder="Data Structures" required />
+        </div>
+
+        <div class="form-group">
+          <label>Course Code</label>
+          <input id="courseCode" placeholder="CS201" />
+        </div>
+
+        <div class="form-group full-width">
+          <label>Semester / Year</label>
+          <input id="courseYearSem" placeholder="Sem 3 / Year 2" />
+        </div>
+
+        <div class="form-actions full-width">
+          <button type="button" class="btn-soft" data-close-modal="addCourseModal">
+            Cancel
+          </button>
+          <button type="submit" class="btn-gold">
+            Create Course
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+  <!-- COURSE DETAILS MODAL -->
+  <div id="courseDetailsModal" class="modal-backdrop">
+    <div class="modal-card modal-animate">
+
+      <div class="modal-header">
+        <h3>Course Details</h3>
+        <button class="modal-close" data-close-modal="courseDetailsModal">×</button>
+      </div>
+
+      <div id="courseDetailsContent" class="modal-form">
+        Loading...
+      </div>
+
+    </div>
+  </div>
+
+  <!-- GLOBAL JS -->
+  <script src="/assets/js/login-js/auth.js"></script>
+  <script src="/assets/js/admin/global.js"></script>
+
+  <!-- PAGE JS -->
+  <script src="/assets/js/admin/courses.js"></script>
+
+</body>
+</html>
