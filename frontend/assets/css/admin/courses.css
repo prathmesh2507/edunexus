@@ -1,0 +1,115 @@
+/* ===============================
+   COURSES PAGE STYLES
+================================ */
+
+/* STATS GRID */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  margin: 10px 0 20px;
+}
+
+.stat-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 215, 130, 0.15);
+  border-radius: 16px;
+  padding: 16px 20px;
+  backdrop-filter: blur(10px);
+  transition: 0.2s ease;
+}
+
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 215, 130, 0.35);
+}
+
+.stat-card span {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.stat-card h3 {
+  font-size: 1.6rem;
+  margin-top: 6px;
+  color: #ffd580;
+}
+
+/* HERO FIX */
+.section-hero {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+
+/* SEARCH BAR */
+.students-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.search-input {
+  width: 300px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 215, 130, 0.2);
+  background: rgba(255, 255, 255, 0.03);
+  color: white;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: #ffd580;
+}
+
+/* TABLE */
+.students-table-card {
+  margin-top: 10px;
+}
+
+.table th {
+  font-size: 0.75rem;
+  opacity: 0.7;
+  text-transform: uppercase;
+}
+
+.table td {
+  padding: 12px 10px;
+  vertical-align: middle;
+}
+
+/* VIEW BUTTON */
+.view-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  color: #ffd580;
+}
+
+.view-btn:hover {
+  transform: scale(1.1);
+}
+
+/* ACTION BUTTON */
+.btn-soft {
+  border-radius: 999px;
+  padding: 6px 14px;
+  border: 1px solid rgba(255, 215, 130, 0.3);
+  background: transparent;
+  color: #ffd580;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-soft:hover {
+  background: rgba(255, 215, 130, 0.1);
+}
+
+/* EMPTY STATE */
+.empty-state {
+  text-align: center;
+  opacity: 0.6;
+  padding: 20px;
+}
