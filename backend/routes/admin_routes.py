@@ -170,6 +170,22 @@ def admin_create_year_sem():
 # -------------------------
 # Create Course / Subject
 # -------------------------
+def generate_course_code(name):
+    words = name.strip().split()
+
+    # Take first 2 meaningful words
+    prefix = "".join(word[0].upper() for word in words[:2])
+
+    # Fallback if only one word
+    if len(prefix) < 2:
+        prefix = (prefix + "X")[:2]
+
+    number = random.randint(100, 499)
+
+    return f"{prefix}{number}"
+
+
+
 @admin_bp.route("/create-course", methods=["POST"])
 @jwt_required()
 @role_required("Admin")
@@ -179,7 +195,10 @@ def create_course():
 
     data = request.get_json() or {}
     name = data.get("course_name")
-    code = data.get("code")
+    while True:
+        code = generate_course_code(name)
+        if not mongo.db.courses.find_one({"code": code}):
+            break
     year_sem_name = data.get("year_sem_name")  # optional
     department_key = get_admin_department_key(admin_user_id)
 

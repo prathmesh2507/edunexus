@@ -44,6 +44,30 @@ class CoursesManager {
       openModal("addCourseModal");
     });
 
+    const nameInput = document.getElementById("courseName");
+    const preview = document.getElementById("courseCodePreview");
+
+    nameInput?.addEventListener("input", () => {
+      const val = nameInput.value.trim();
+
+      if (!val) {
+        preview.innerText = "Auto-generated";
+        return;
+      }
+
+      const words = val.split(" ");
+      let prefix = words
+        .map((w) => w[0])
+        .join("")
+        .toUpperCase();
+
+      if (prefix.length < 2) prefix += "X";
+
+      const randomNum = Math.floor(100 + Math.random() * 300);
+
+      preview.innerText = prefix + randomNum;
+    });
+
     // ADD COURSE
     document
       .getElementById("addCourseForm")
@@ -52,7 +76,6 @@ class CoursesManager {
 
         const course_name = document.getElementById("courseName").value.trim();
 
-        const code = document.getElementById("courseCode").value.trim();
 
         const year_sem_name = document
           .getElementById("courseYearSem")
@@ -68,7 +91,6 @@ class CoursesManager {
             method: "POST",
             body: JSON.stringify({
               course_name,
-              code,
               year_sem_name,
             }),
           });
@@ -86,38 +108,34 @@ class CoursesManager {
         }
       });
 
-  // VIEW DETAILS
-  this.tbody?.addEventListener("click", async (e) => {
+    // VIEW DETAILS
+    this.tbody?.addEventListener("click", async (e) => {
+      // ✅ EXPAND
+      const expandBtn = e.target.closest(".expand-toggle");
+      if (expandBtn) {
+        this.toggleExpand(expandBtn.dataset.id);
+        return;
+      }
 
-// ✅ EXPAND
-const expandBtn = e.target.closest(".expand-toggle");
-if (expandBtn) {
-  this.toggleExpand(expandBtn.dataset.id);
-  return;
-}
+      // ✅ VIEW
+      const viewBtn = e.target.closest(".view-btn");
+      if (viewBtn) {
+        const id = viewBtn.dataset.id;
 
-// ✅ VIEW
-const viewBtn = e.target.closest(".view-btn");
-if (viewBtn) {
-  const id = viewBtn.dataset.id;
+        const course = this.courses.find((c) => c.id === id);
+        if (!course) return;
 
-  const course = this.courses.find((c) => c.id === id);
-  if (!course) return;
+        this.renderCourseDetails(course);
+        openModal("courseDetailsModal");
+        return;
+      }
+    });
+  }
 
-  this.renderCourseDetails(course);
-  openModal("courseDetailsModal");
-  return;
-}
-
-  });
-}
-
-toggleExpand(id) {
+  toggleExpand(id) {
     this.expandedId = this.expandedId === id ? null : id;
     this.render();
   }
-
-
 
   /* ================= LOAD ================= */
 
@@ -318,16 +336,15 @@ toggleExpand(id) {
     return tr;
   }
 
-
   updateExpandIcons() {
-  document.querySelectorAll(".expand-toggle").forEach((btn) => {
-    if (btn.dataset.id === this.expandedId) {
-      btn.classList.add("active");
-    } else {
-      btn.classList.remove("active");
-    }
-  });
-}
+    document.querySelectorAll(".expand-toggle").forEach((btn) => {
+      if (btn.dataset.id === this.expandedId) {
+        btn.classList.add("active");
+      } else {
+        btn.classList.remove("active");
+      }
+    });
+  }
 }
 
 /* INIT */
