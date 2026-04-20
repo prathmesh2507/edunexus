@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <title>Courses Management | EduNexus</title>
@@ -15,10 +16,7 @@
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
 </head>
 
-<body
-  data-page-title="Manage Courses"
-  data-page-description="Manage subjects and course assignments"
->
+<body data-page-title="Manage Courses" data-page-description="Manage subjects and course assignments">
   <div id="layout-root"></div>
 
   <main class="main-content">
@@ -42,73 +40,70 @@
         </div>
 
         <!-- TOOLBAR -->
-        <div class="card students-toolbar">
+        <div class="students-toolbar">
+
           <div class="toolbar-left">
-            <input
-              id="courseSearch"
-              class="search-input"
-              placeholder="Search courses..."
-            />
+            <input type="text" id="courseSearch" placeholder="Search courses..." class="search-input" />
           </div>
 
           <div class="toolbar-right">
-            <span class="counter-label">
-              <span id="courseCount">0</span> Courses
-            </span>
+            <span class="counter-label" id="courseCount">0 Courses</span>
           </div>
+
         </div>
-
-        <!-- STATS -->
-        <div class="stats-grid">
-          <div class="stat-card">
-            <span>Total Courses</span>
-            <h3 id="totalCourses">0</h3>
-          </div>
-
-          <div class="stat-card">
-            <span>Assigned</span>
-            <h3 id="assignedCourses">0</h3>
-          </div>
-
-          <div class="stat-card">
-            <span>Unassigned</span>
-            <h3 id="unassignedCourses">0</h3>
-          </div>
-        </div>
-
-        <!-- TABLE -->
-        <div class="card students-table-card">
-          <div class="section-header">
-            <h2 class="section-title">Courses Overview</h2>
-          </div>
-
-          <div class="table-wrapper">
-            <div class="table-inner-scroll">
-              <table class="table students-table">
-                <thead>
-                  <tr>
-                    <th style="width: 50px"></th>
-                    <th>Course ID</th>
-                    <th>Name</th>
-                    <th>Code</th>
-                    <th>Semester</th>
-                    <th>Teachers</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-
-                <tbody id="coursesTableBody">
-                  <tr>
-                    <td colspan="7" class="empty-state">Loading...</td>
-                  </tr>
-                </tbody>
-
-              </table>
-            </div>
-          </div>
-        </div>
-
       </div>
+
+      <!-- STATS -->
+      <div class="stats-grid">
+        <div class="stat-card">
+          <span>Total Courses</span>
+          <h3 id="totalCourses">0</h3>
+        </div>
+
+        <div class="stat-card">
+          <span>Assigned</span>
+          <h3 id="assignedCourses">0</h3>
+        </div>
+
+        <div class="stat-card">
+          <span>Unassigned</span>
+          <h3 id="unassignedCourses">0</h3>
+        </div>
+      </div>
+
+      <!-- TABLE -->
+      <div class="card students-table-card">
+        <div class="section-header">
+          <h2 class="section-title">Courses Overview</h2>
+        </div>
+
+        <div class="table-wrapper">
+          <div class="table-inner-scroll">
+            <table class="table students-table">
+              <thead>
+                <tr>
+                  <th style="width: 50px"></th>
+                  <th>Course ID</th>
+                  <th>Name</th>
+                  <th>Code</th>
+                  <th>Semester</th>
+                  <th>Teachers</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+
+              <tbody id="coursesTableBody">
+                <tr>
+                  <td colspan="7" class="empty-state">Loading...</td>
+                </tr>
+              </tbody>
+
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div>
     </div>
   </main>
 
@@ -176,4 +171,5 @@
   <script src="/assets/js/admin/courses.js"></script>
 
 </body>
+
 </html>

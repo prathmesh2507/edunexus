@@ -11,19 +11,12 @@
 }
 
 .stat-card {
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--shadow-soft);
   position: relative;
-
-  background: radial-gradient(
-    circle at top,
-    rgba(212,175,55,0.06),
-    rgba(0,0,0,0.4)
-  );
-
-  border: 1px solid rgba(212,175,55,0.25);
-  border-radius: 18px;
-  padding: 18px 20px;
-
-  transition: 0.25s ease;
 }
 
 .stat-card::after {
@@ -57,22 +50,6 @@
   color: #ffd580;
 }
 
-/* HERO FIX */
-.section-hero {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 24px;
-
-  background: radial-gradient(
-    circle at top left,
-    rgba(212, 175, 55, 0.08),
-    rgba(0, 0, 0, 0.4)
-  );
-
-  border: 1px solid rgba(212, 175, 55, 0.25);
-}
-
 /* SEARCH BAR */
 .students-toolbar {
   display: flex;
@@ -82,9 +59,10 @@
 }
 
 .search-input {
-  padding: 10px 16px;
+  padding: 8px 14px;
+  min-width: 240px;
   border-radius: 999px;
-  min-width: 260px;
+
 
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(212,175,55,0.25);
@@ -93,7 +71,6 @@
 }
 
 .search-input:focus {
-  border-color: #ffd580;
   box-shadow: 0 0 12px rgba(216,184,119,0.35);
 }
 
@@ -213,4 +190,22 @@
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(216,184,119,0.55);
   color: #ffd580;
+}
+
+.students-toolbar {
+  margin-top: 14px;
+}
+
+.search-input {
+  background: rgba(255,255,255,0.04) !important;
+  color: var(--text);
+}
+
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #0b0b0b inset !important;
+  -webkit-text-fill-color: white !important;
 }
