@@ -206,7 +206,6 @@ toggleExpand(id) {
       <td><span class="course-id-pill">${c.id}</span></td>
       <td>${c.name}</td>
       <td>${c.code}</td>
-      <td>${c.semester}</td>
       <td>${c.teachers}</td>
 
       <td>

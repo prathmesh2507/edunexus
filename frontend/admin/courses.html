@@ -40,14 +40,16 @@
         </div>
 
         <!-- TOOLBAR -->
-        <div class="students-toolbar">
+        <div class="card students-toolbar">
 
           <div class="toolbar-left">
             <input type="text" id="courseSearch" placeholder="Search courses..." class="search-input" />
           </div>
 
           <div class="toolbar-right">
-            <span class="counter-label" id="courseCount">0 Courses</span>
+            <span class="counter-label">
+              <span id="courseCount">0</span> Courses
+            </span>
           </div>
 
         </div>
@@ -82,12 +84,11 @@
             <table class="table students-table">
               <thead>
                 <tr>
-                  <th style="width: 50px"></th>
+                  <th style="width: 10px"></th>
                   <th>Course ID</th>
                   <th>Name</th>
                   <th>Code</th>
                   <th>Semester</th>
-                  <th>Teachers</th>
                   <th>Action</th>
                 </tr>
               </thead>
