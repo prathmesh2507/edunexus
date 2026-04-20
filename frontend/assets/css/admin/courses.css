@@ -11,17 +11,39 @@
 }
 
 .stat-card {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 215, 130, 0.15);
-  border-radius: 16px;
-  padding: 16px 20px;
-  backdrop-filter: blur(10px);
-  transition: 0.2s ease;
+  position: relative;
+
+  background: radial-gradient(
+    circle at top,
+    rgba(212,175,55,0.06),
+    rgba(0,0,0,0.4)
+  );
+
+  border: 1px solid rgba(212,175,55,0.25);
+  border-radius: 18px;
+  padding: 18px 20px;
+
+  transition: 0.25s ease;
+}
+
+.stat-card::after {
+  content: "";
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    #d8b877,
+    transparent
+  );
 }
 
 .stat-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 215, 130, 0.35);
+  transform: translateY(-3px);
+  box-shadow: 0 0 20px rgba(216,184,119,0.35);
 }
 
 .stat-card span {
@@ -78,6 +100,11 @@
 /* TABLE */
 .students-table-card {
   margin-top: 10px;
+  border: 1px solid rgba(212,175,55,0.25);
+}
+
+.students-table tbody tr:hover {
+  background: rgba(212,175,55,0.06);
 }
 
 .table th {
