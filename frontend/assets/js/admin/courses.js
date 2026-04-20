@@ -14,6 +14,7 @@ class CoursesManager {
 
     this.courses = [];
     this.filtered = [];
+    this.expandedId = null;
 
     this.init();
   }
@@ -49,9 +50,7 @@ class CoursesManager {
       ?.addEventListener("submit", async (e) => {
         e.preventDefault();
 
-        const course_name = document
-          .getElementById("courseName")
-          .value.trim();
+        const course_name = document.getElementById("courseName").value.trim();
 
         const code = document.getElementById("courseCode").value.trim();
 
@@ -87,22 +86,38 @@ class CoursesManager {
         }
       });
 
-    // VIEW DETAILS
-    this.tbody?.addEventListener("click", async (e) => {
-      const viewBtn = e.target.closest(".view-btn");
+  // VIEW DETAILS
+  this.tbody?.addEventListener("click", async (e) => {
 
-      if (viewBtn) {
-        const id = viewBtn.dataset.id;
+// ✅ EXPAND
+const expandBtn = e.target.closest(".expand-toggle");
+if (expandBtn) {
+  this.toggleExpand(expandBtn.dataset.id);
+  return;
+}
 
-        const course = this.courses.find((c) => c.id === id);
+// ✅ VIEW
+const viewBtn = e.target.closest(".view-btn");
+if (viewBtn) {
+  const id = viewBtn.dataset.id;
 
-        if (!course) return;
+  const course = this.courses.find((c) => c.id === id);
+  if (!course) return;
 
-        this.renderCourseDetails(course);
-        openModal("courseDetailsModal");
-      }
-    });
+  this.renderCourseDetails(course);
+  openModal("courseDetailsModal");
+  return;
+}
+
+  });
+}
+
+toggleExpand(id) {
+    this.expandedId = this.expandedId === id ? null : id;
+    this.render();
   }
+
+
 
   /* ================= LOAD ================= */
 
@@ -153,7 +168,7 @@ class CoursesManager {
       (c) =>
         c.name.toLowerCase().includes(val) ||
         c.id.toLowerCase().includes(val) ||
-        c.code.toLowerCase().includes(val)
+        c.code.toLowerCase().includes(val),
     );
 
     this.render();
@@ -169,7 +184,13 @@ class CoursesManager {
 
     this.filtered.forEach((c) => {
       this.tbody.appendChild(this.renderRow(c));
+
+      if (this.expandedId === c.id) {
+        this.tbody.appendChild(this.renderExpandedRow(c));
+      }
     });
+
+    setTimeout(() => this.updateExpandIcons(), 50);
   }
 
   renderRow(c) {
@@ -177,12 +198,12 @@ class CoursesManager {
 
     tr.innerHTML = `
       <td>
-        <button class="view-btn" data-id="${c.id}">
-          <i class="ph ph-eye"></i>
-        </button>
-      </td>
+  <button class="expand-toggle" data-id="${c.id}">
+    <i class="ph ph-caret-right"></i>
+  </button>
+</td>
 
-      <td><span class="teacher-id-pill">${c.id}</span></td>
+      <td><span class="course-id-pill">${c.id}</span></td>
       <td>${c.name}</td>
       <td>${c.code}</td>
       <td>${c.semester}</td>
@@ -242,6 +263,72 @@ class CoursesManager {
       </div>
     `;
   }
+
+  renderExpandedRow(c) {
+    const tr = document.createElement("tr");
+    tr.className = "course-details-row";
+
+    tr.innerHTML = `
+      <td colspan="7">
+        <div class="course-details-card premium-details">
+
+          <div class="details-header">
+            COURSE DETAILS — ${c.name}
+          </div>
+
+          <div class="student-details-grid">
+
+            <div class="detail-item">
+              <span>ID</span>
+              <strong>${c.id}</strong>
+            </div>
+
+            <div class="detail-item">
+              <span>Code</span>
+              <strong>${c.code}</strong>
+            </div>
+
+            <div class="detail-item">
+              <span>Semester</span>
+              <strong>${c.semester}</strong>
+            </div>
+
+            <div class="detail-item">
+              <span>Teachers Assigned</span>
+              <strong>${c.teachers}</strong>
+            </div>
+
+          </div>
+
+          <div class="details-divider"></div>
+
+          <div class="details-actions">
+            <button class="btn-soft assign-teacher-btn" data-id="${c.id}">
+              Assign Teacher
+            </button>
+
+            <button class="btn-danger unassign-teacher-btn" data-id="${c.id}">
+              Unassign Teacher
+            </button>
+          </div>
+
+        </div>
+      </td>
+    `;
+
+    return tr;
+  }
+
+
+  updateExpandIcons() {
+  document.querySelectorAll(".expand-toggle").forEach((btn) => {
+    if (btn.dataset.id === this.expandedId) {
+      btn.classList.add("active");
+    } else {
+      btn.classList.remove("active");
+    }
+  });
+}
 }
 
 /* INIT */

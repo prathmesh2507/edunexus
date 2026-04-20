@@ -113,3 +113,66 @@
   opacity: 0.6;
   padding: 20px;
 }
+
+/* EXPAND BUTTON */
+.expand-toggle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1.5px solid #ffd580;
+  background: transparent;
+  color: #ffd580;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.expand-toggle i {
+  transition: transform 0.25s ease;
+}
+
+.expand-toggle.active i {
+  transform: rotate(90deg);
+}
+
+/* EXPANDED ROW */
+.course-details-row {
+  background: radial-gradient(
+    circle at top left,
+    rgba(212, 175, 55, 0.06),
+    rgba(255, 255, 255, 0.02)
+  );
+}
+
+.course-details-card {
+  margin: 14px 0;
+  padding: 20px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 215, 130, 0.2);
+}
+
+/* GRID */
+.student-details-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 20px;
+}
+
+/* ACTIONS */
+.details-actions {
+  margin-top: 12px;
+  display: flex;
+  gap: 10px;
+}
+
+.course-id-pill {
+  font-family: monospace;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(216,184,119,0.55);
+  color: #ffd580;
+}
