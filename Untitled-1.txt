@@ -1,0 +1,130 @@
+# 🟩 **PHASE 4 — Role-Based Dashboards** *(Major Part)*  
+
+Now we create pages for EACH ROLE.
+
+---
+
+# 👑 **MANAGER PAGES**
+
+Inside:  
+`src/pages/dashboard/manager/`
+
+Pages:
+
+### 1️⃣ Dashboard.jsx  
+Includes:
+✔ Total Departments  
+✔ Total Admins  
+✔ Search Department  
+✔ Activity Timeline  
+
+### 2️⃣ Departments.jsx  
+✔ Create Department  
+✔ Department list  
+✔ View Admins button  
+
+### 3️⃣ Admins.jsx  
+✔ Assign admin → department  
+✔ List admins by dept  
+
+### 4️⃣ Analytics.jsx  
+✔ System usage charts  
+✔ Growth bar graph  
+
+### 5️⃣ Settings.jsx  
+✔ Profile update  
+✔ Change system logo  
+
+---
+
+# 🏛️ **ADMIN PAGES**
+
+Inside:  
+`src/pages/dashboard/admin/`
+
+### 1️⃣ Dashboard.jsx  
+✔ Quick Search Student  
+✔ Department stats  
+
+### 2️⃣ Years.jsx  
+✔ Add Year/Sem  
+✔ Edit  
+
+### 3️⃣ Courses.jsx  
+✔ Add Subject  
+✔ View  
+
+### 4️⃣ Assignments.jsx  
+✔ Assign teacher → course  
+✔ View assigned  
+
+### 5️⃣ Students.jsx  
+✔ Add student  
+✔ Search student  
+
+### 6️⃣ Promotions.jsx  
+✔ Promote batch  
+
+### 7️⃣ Reports.jsx  
+✔ Download PDF  
+
+### 8️⃣ Settings.jsx  
+✔ Basic settings  
+
+---
+
+# 🧑‍🏫 **TEACHER PAGES**
+
+Inside:  
+`src/pages/dashboard/teacher/`
+
+### 1️⃣ Dashboard.jsx  
+✔ Timetable Calendar  
+✔ Pending Attendance Alert  
+✔ Avg Marks Trend  
+
+### 2️⃣ MyCourses.jsx  
+✔ List courses  
+
+### 3️⃣ Attendance.jsx  
+✔ Mark attendance  
+✔ Edit past  
+
+### 4️⃣ Marks.jsx  
+✔ Enter marks  
+✔ Auto average helper  
+
+### 5️⃣ Messages.jsx  
+✔ View student doubts  
+✔ Reply  
+
+### 6️⃣ Resources.jsx  
+✔ Upload materials  
+
+---
+
+# 🎓 **STUDENT PAGES**
+
+Inside:  
+`src/pages/dashboard/student/`
+
+### 1️⃣ Dashboard.jsx  
+✔ Attendance donut  
+✔ Performance line chart  
+✔ Courses count  
+
+### 2️⃣ Courses.jsx  
+✔ List enrolled courses  
+
+### 3️⃣ Attendance.jsx  
+✔ Monthly graph  
+
+### 4️⃣ Performance.jsx  
+✔ Marks chart  
+
+### 5️⃣ Messages.jsx  
+✔ Ask doubt  
+
+### 6️⃣ Profile.jsx  
+✔ Request profile update  
+✔ Download report card
