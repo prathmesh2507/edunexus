@@ -35,7 +35,7 @@ Includes:
 ✔ Profile update  
 ✔ Change system logo  
 
----
+-----------------------------------------------------------
 
 # 🏛️ **ADMIN PAGES**
 
@@ -71,7 +71,7 @@ Inside:
 ### 8️⃣ Settings.jsx  
 ✔ Basic settings  
 
----
+-------------------------------------------------------
 
 # 🧑‍🏫 **TEACHER PAGES**
 
@@ -101,7 +101,7 @@ Inside:
 ### 6️⃣ Resources.jsx  
 ✔ Upload materials  
 
----
+------------------------------------------------------
 
 # 🎓 **STUDENT PAGES**
 
