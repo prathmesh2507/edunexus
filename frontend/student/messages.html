@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Messages | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- STUDENT CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="MESSAGES"
+    data-page-description="Communicate with teachers"
+  >
+    <main class="main-content">
+
+      <!-- COMPOSE MESSAGE -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Send Message to Teacher</span>
+        </div>
+
+        <form id="messageForm" class="form" onsubmit="sendMessage(event)">
+          <div class="form-group">
+            <label>Teacher</label>
+            <select id="teacherSelect" required>
+              <option value="">Loading teachers...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Subject</label>
+            <input type="text" id="subject" required placeholder="Message subject" />
+          </div>
+
+          <div class="form-group">
+            <label>Message</label>
+            <textarea id="messageContent" rows="6" required placeholder="Type your message here..."></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary">
+            <i class="ph ph-paper-plane-right"></i> Send Message
+          </button>
+        </form>
+      </div>
+
+      <!-- MESSAGES TABS -->
+      <div class="card">
+        <div class="tabs">
+          <button class="tab active" type="button" onclick="switchTab('inbox', event)">
+            <i class="ph ph-envelope"></i> Inbox
+          </button>
+          <button class="tab" type="button" onclick="switchTab('sent', event)">
+            <i class="ph ph-paper-plane-right"></i> Sent
+          </button>
+        </div>
+
+        <div id="inboxContent" class="tab-content active">
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>From</th>
+                  <th>Subject</th>
+                  <th>Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inboxTable">
+                <tr>
+                  <td colspan="4" style="text-align: center; color: var(--text-muted);">
+                    Loading messages...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="sentContent" class="tab-content">
+          <div class="table-scroll">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>To</th>
+                  <th>Subject</th>
+                  <th>Date</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="sentTable">
+                <tr>
+                  <td colspan="4" style="text-align: center; color: var(--text-muted);">
+                    Loading messages...
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>
+      loadStudentLayout();
+    </script>
+    <script src="/assets/js/student-js/toast.js"></script>
+    <script src="/assets/js/student-js/messages.js"></script>
+  </body>
+</html>

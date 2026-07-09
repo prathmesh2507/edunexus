@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Issue/Return Books | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- LIBRARIAN CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="ISSUE/RETURN BOOKS"
+    data-page-description="Manage book issues and returns"
+  >
+    <main class="main-content">
+
+      <!-- ISSUE BOOK SECTION -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Issue Book</span>
+        </div>
+
+        <form id="issueForm" class="form" onsubmit="issueBook(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Student</label>
+              <div style="display: flex; gap: 0.5rem;">
+                <input type="text" id="studentSearch" placeholder="Search by name or roll number..." style="flex: 1;" />
+                <button type="button" class="btn btn-primary" onclick="searchStudent()">
+                  <i class="ph ph-magnifying-glass"></i> Search
+                </button>
+              </div>
+              <input type="hidden" id="selectedStudentId" />
+              <div id="studentInfo" style="margin-top: 0.5rem; color: var(--gold);"></div>
+            </div>
+
+            <div class="form-group">
+              <label>Book</label>
+              <div style="display: flex; gap: 0.5rem;">
+                <input type="text" id="bookSearch" placeholder="Search by title, author, or ISBN..." style="flex: 1;" />
+                <button type="button" class="btn btn-primary" onclick="searchBook()">
+                  <i class="ph ph-magnifying-glass"></i> Search
+                </button>
+              </div>
+              <input type="hidden" id="selectedBookId" />
+              <div id="bookInfo" style="margin-top: 0.5rem; color: var(--gold);"></div>
+            </div>
+
+            <div class="form-group">
+              <label>Issue Date</label>
+              <input type="date" id="issueDate" required />
+            </div>
+
+            <div class="form-group">
+              <label>Due Date</label>
+              <input type="date" id="dueDate" required />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-success">
+            <i class="ph ph-arrow-square-out"></i> Issue Book
+          </button>
+        </form>
+      </div>
+
+      <!-- RETURN BOOK SECTION -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Return Book</span>
+        </div>
+
+        <form id="returnForm" class="form" onsubmit="returnBook(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Issue ID or Book ID</label>
+              <div style="display: flex; gap: 0.5rem;">
+                <input type="text" id="returnSearch" placeholder="Enter issue ID or scan barcode..." style="flex: 1;" />
+                <button type="button" class="btn btn-primary" onclick="loadIssueDetails()">
+                  <i class="ph ph-magnifying-glass"></i> Load
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div id="returnDetails" style="display: none;">
+            <div style="padding: 1rem; background: var(--bg-secondary); border-radius: 8px; margin-bottom: 1rem;">
+              <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem;">
+                <div>
+                  <strong>Student:</strong> <span id="returnStudent"></span>
+                </div>
+                <div>
+                  <strong>Book:</strong> <span id="returnBook"></span>
+                </div>
+                <div>
+                  <strong>Issue Date:</strong> <span id="returnIssueDate"></span>
+                </div>
+                <div>
+                  <strong>Due Date:</strong> <span id="returnDueDate"></span>
+                </div>
+                <div>
+                  <strong>Days Overdue:</strong> <span id="returnOverdue" style="color: var(--error);"></span>
+                </div>
+                <div>
+                  <strong>Fine:</strong> <span id="returnFine" style="color: var(--gold); font-size: 1.25rem;"></span>
+                </div>
+              </div>
+            </div>
+
+            <input type="hidden" id="returnIssueId" />
+
+            <button type="submit" class="btn btn-success">
+              <i class="ph ph-arrow-square-in"></i> Return Book
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- ACTIVE ISSUES -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Currently Issued Books</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Issue ID</th>
+                <th>Student</th>
+                <th>Book</th>
+                <th>Issue Date</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="activeIssuesTable">
+              <tr>
+                <td colspan="7" style="text-align: center; color: var(--text-muted);">
+                  Loading active issues...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/librarian-js/global.js"></script>
+    <script>
+      loadLibrarianLayout();
+    </script>
+    <script src="/assets/js/librarian-js/toast.js"></script>
+    <script src="/assets/js/librarian-js/issue-return.js"></script>
+  </body>
+</html>

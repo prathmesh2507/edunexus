@@ -28,8 +28,9 @@ toggleEye?.addEventListener("click", () => {
    LOGIN HANDLER
    =============================== */
 loginBtn?.addEventListener("click", async () => {
+  if (loginBtn.disabled) return;
   const email = emailInput.value.trim();
-  const password = passwordInput.value.trim();
+  const password = passwordInput.value;
   errorMsg.textContent = "";
 
   if (!email || !password) {
@@ -38,6 +39,7 @@ loginBtn?.addEventListener("click", async () => {
   }
 
   loader.style.display = "flex";
+  loginBtn.disabled = true;
 
   try {
     const res = await fetch(`${API}/auth/login`, {
@@ -59,22 +61,20 @@ loginBtn?.addEventListener("click", async () => {
     const role = (user.role || "").toLowerCase();
     const redirectMap = {
       admin: "/admin/index.html",
-      teacher: "/teacher/dashboard.html",
+      teacher: "/teacher/index.html",
       manager: "/manager/index.html",
-      student: "/student/dashboard.html",
+      student: "/student/index.html",
+      librarian: "/librarian/index.html",
     };
 
-    setTimeout(() => {
-      window.location.href = redirectMap[role] || "/index.html";
-    }, 800);
+    window.location.href = redirectMap[role] || "/index.html";
 
   } catch (err) {
     console.error("Login error:", err);
     errorMsg.textContent = "Network error. Please try again.";
   } finally {
-    setTimeout(() => {
-      loader.style.display = "none";
-    }, 500);
+    loginBtn.disabled = false;
+    loader.style.display = "none";
   }
 });
 

@@ -1,0 +1,122 @@
+<!-- ===========================
+     STUDENT LAYOUT SHELL
+=========================== -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Student Panel | EduNexus</title>
+
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- STUDENT PAGE CSS (reuses admin styles) -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+  </head>
+
+  <body>
+    <!-- HEADER -->
+    <div class="header-strip">
+      <div class="header-title">
+        <h1 class="gold-text" id="pageTitle"></h1>
+        <p id="pageDescription"></p>
+      </div>
+
+      <div class="header-right">
+        <div class="profile-chip">
+          <div class="profile-avatar">S</div>
+          <div class="profile-info">
+            <span id="profileName">Student</span>
+            <span>Student</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <button class="hamburger" id="hamburgerBtn" aria-label="Toggle sidebar">
+      <span></span>
+    </button>
+
+    <aside class="sidebar" id="sidebar">
+      <nav>
+        <ul class="sidebar-nav">
+          <li>
+            <a href="index.html" class="sidebar-link active">
+              <i class="ph ph-gauge icon"></i>
+              <span class="label">Dashboard</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="courses.html" class="sidebar-link">
+              <i class="ph ph-book icon"></i>
+              <span class="label">My Courses</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="attendance.html" class="sidebar-link">
+              <i class="ph ph-calendar-check icon"></i>
+              <span class="label">Attendance</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="performance.html" class="sidebar-link">
+              <i class="ph ph-chart-line icon"></i>
+              <span class="label">Performance</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="messages.html" class="sidebar-link">
+              <i class="ph ph-chat-circle icon"></i>
+              <span class="label">Messages</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="profile.html" class="sidebar-link">
+              <i class="ph ph-user-circle icon"></i>
+              <span class="label">Profile</span>
+            </a>
+          </li>
+
+          <li>
+            <a href="#" id="logoutBtn" class="sidebar-link">
+              <i class="ph ph-sign-out icon"></i>
+              <span class="label">Logout</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-theme-switch">
+          <span class="icon moon">🌙</span>
+
+          <div id="themeSwitch" class="switch-track">
+            <div class="switch-thumb"></div>
+          </div>
+
+          <span class="icon sun">☀️</span>
+        </div>
+
+        <!-- MINI ICON (collapsed mode) -->
+        <div id="miniThemeBtn" class="sidebar-mini-theme-btn">🌙</div>
+      </div>
+    </aside>
+
+    <!-- TOAST CONTAINER -->
+    <div id="toastContainer"></div>
+
+    <!-- GLOBAL JS -->
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script src="/assets/js/student-js/toast.js"></script>
+  </body>
+</html>

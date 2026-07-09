@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Manage Fines | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- LIBRARIAN CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="MANAGE FINES"
+    data-page-description="Track and collect library fines"
+  >
+    <main class="main-content">
+
+      <!-- FINES SUMMARY -->
+      <div class="stats-grid">
+        <div class="card stat-card">
+          <div class="stat-label">Total Outstanding Fines</div>
+          <div class="stat-value" id="totalFines">$0</div>
+        </div>
+
+        <div class="card stat-card">
+          <div class="stat-label">Collected Today</div>
+          <div class="stat-value" id="collectedToday">$0</div>
+        </div>
+
+        <div class="card stat-card">
+          <div class="stat-label">Students with Fines</div>
+          <div class="stat-value" id="studentsWithFines">0</div>
+        </div>
+      </div>
+
+      <!-- OUTSTANDING FINES -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Outstanding Fines</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Book</th>
+                <th>Days Overdue</th>
+                <th>Fine Amount</th>
+                <th>Issue Date</th>
+                <th>Due Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="finesTable">
+              <tr>
+                <td colspan="7" style="text-align: center; color: var(--text-muted);">
+                  Loading fines...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- FINE PAYMENT HISTORY -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Payment History</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Amount</th>
+                <th>Payment Date</th>
+                <th>Receipt No</th>
+              </tr>
+            </thead>
+            <tbody id="paymentHistoryTable">
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--text-muted);">
+                  Loading payment history...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/librarian-js/global.js"></script>
+    <script>
+      loadLibrarianLayout();
+    </script>
+    <script src="/assets/js/librarian-js/toast.js"></script>
+    <script src="/assets/js/librarian-js/fines.js"></script>
+  </body>
+</html>

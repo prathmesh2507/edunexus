@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Student Promotions | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Student Promotions" data-page-description="Move selected students to a chosen academic period">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero"><div><h2>Promote students</h2><p>Select a source period, choose students, and move them to the destination period. Review the selection before applying.</p></div></section>
+        <section class="card module-panel">
+          <div class="module-form-grid">
+            <div class="module-field"><label for="sourcePeriod">Current academic period</label><select id="sourcePeriod"><option value="">All periods</option></select></div>
+            <div class="module-field"><label for="targetPeriod">Promote to</label><select id="targetPeriod" required><option value="">Select destination period</option></select></div>
+            <div class="module-field wide"><label for="promotionSearch">Search students</label><input id="promotionSearch" type="search" placeholder="Search by name, ID, or email" /></div>
+          </div>
+        </section>
+        <section class="card module-panel">
+          <div class="module-panel-header"><h2>Eligible students <span class="module-status" id="selectedCount">0 selected</span></h2><div class="module-inline"><button class="btn-soft" id="selectAllStudents" type="button">Select visible</button><button class="btn-gold" id="promoteSelected" type="button" disabled>Promote selected</button></div></div>
+          <div class="module-table-wrap">
+            <table class="module-table">
+              <thead><tr><th><input id="selectAllCheckbox" type="checkbox" aria-label="Select all students" /></th><th>Student ID</th><th>Name</th><th>Email</th><th>Current period</th></tr></thead>
+              <tbody id="promotionTable"><tr><td class="empty-row" colspan="5">Loading students...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/promotions.js"></script>
+  </body>
+</html>

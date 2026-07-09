@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Upload Resources | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- TEACHER CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="UPLOAD RESOURCES"
+    data-page-description="Share study materials with students"
+  >
+    <main class="main-content">
+
+      <!-- UPLOAD FORM -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Upload New Resource</span>
+        </div>
+
+        <form id="uploadForm" class="form" onsubmit="uploadResource(event)">
+          <div class="form-group">
+            <label>Course</label>
+            <select id="courseSelect" required>
+              <option value="">Loading courses...</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label>Resource Title</label>
+            <input type="text" id="resourceTitle" required placeholder="e.g., Lecture Notes - Chapter 5" />
+          </div>
+
+          <div class="form-group">
+            <label>Description</label>
+            <textarea id="resourceDescription" rows="3" placeholder="Brief description of the resource"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Resource Type</label>
+            <select id="resourceType" required>
+              <option value="notes">Lecture Notes</option>
+              <option value="slides">Slides</option>
+              <option value="assignment">Assignment</option>
+              <option value="reading">Reading Material</option>
+              <option value="video">Video Link</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div class="form-group" id="fileUploadGroup">
+            <label>File</label>
+            <div class="file-upload-area" id="fileUploadArea">
+              <i class="ph ph-upload-simple" style="font-size: 3rem; color: var(--text-muted);"></i>
+              <p>Drag & drop file here or click to browse</p>
+              <input type="file" id="fileInput" style="display: none;" />
+              <p class="file-name" id="fileName" style="margin-top: 0.5rem; color: var(--gold);"></p>
+            </div>
+          </div>
+
+          <div class="form-group" id="videoLinkGroup" style="display: none;">
+            <label>Video URL</label>
+            <input type="url" id="videoUrl" placeholder="https://youtube.com/..." />
+          </div>
+
+          <div id="uploadProgress" style="display: none; margin-top: 1rem;">
+            <div class="progress-bar">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p id="progressText" style="text-align: center; margin-top: 0.5rem;">Uploading...</p>
+          </div>
+
+          <button type="submit" class="btn btn-primary">
+            <i class="ph ph-file-arrow-up"></i> Upload Resource
+          </button>
+        </form>
+      </div>
+
+      <!-- RESOURCES LIST -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Uploaded Resources</span>
+          <div class="search-box">
+            <i class="ph ph-magnifying-glass"></i>
+            <input type="text" id="searchInput" placeholder="Search resources..." onkeyup="filterResources()" />
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Course</th>
+                <th>Type</th>
+                <th>Upload Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="resourcesTable">
+              <tr>
+                <td colspan="5" style="text-align: center; color: var(--text-muted);">
+                  Loading resources...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/teacher-js/global.js"></script>
+    <script>
+      loadTeacherLayout();
+    </script>
+    <script src="/assets/js/teacher-js/toast.js"></script>
+    <script src="/assets/js/teacher-js/resources.js"></script>
+  </body>
+</html>

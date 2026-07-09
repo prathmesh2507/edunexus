@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Teacher Dashboard | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- TEACHER CSS (reuses admin styles) -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+
+    <!-- CHARTJS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body
+    data-dashboard="true"
+    data-page-title="TEACHER DASHBOARD"
+    data-page-description="Overview of your courses and activities"
+  >
+    <main class="main-content">
+
+      <!-- STATS -->
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <!-- QUICK ACTIONS -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Quick Actions</span>
+        </div>
+        <div class="quick-actions">
+          <button class="btn btn-primary" onclick="window.location.href='attendance.html'">
+            <i class="ph ph-check-square"></i> Mark Attendance
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='marks.html'">
+            <i class="ph ph-graduation-cap"></i> Enter Marks
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='resources.html'">
+            <i class="ph ph-file-arrow-up"></i> Upload Resources
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='messages.html'">
+            <i class="ph ph-chat-circle"></i> Messages
+          </button>
+        </div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="charts-wrapper">
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Attendance Trend</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="attendanceChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Marks Distribution</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="marksChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT ACTIVITY -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Recent Activity</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Activity</th>
+                <th>Course</th>
+                <th>Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="activityTable">
+              <tr>
+                <td colspan="4" style="text-align: center; color: var(--text-muted);">
+                  Loading activities...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/teacher-js/global.js"></script>
+    <script>
+      loadTeacherLayout();
+    </script>
+    <script src="/assets/js/teacher-js/toast.js"></script>
+    <script src="/assets/js/teacher-js/teacher.js"></script>
+  </body>
+</html>

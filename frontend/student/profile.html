@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>My Profile | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- STUDENT CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="MY PROFILE"
+    data-page-description="View and manage your profile"
+  >
+    <main class="main-content">
+
+      <!-- PROFILE INFORMATION -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Profile Information</span>
+          <button class="btn btn-sm btn-primary" onclick="showUpdateSection()">
+            <i class="ph ph-pencil-simple"></i> Request Update
+          </button>
+        </div>
+
+        <form class="form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Full Name</label>
+              <input type="text" id="fullName" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Roll Number</label>
+              <input type="text" id="rollNumber" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Email</label>
+              <input type="email" id="email" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Phone</label>
+              <input type="tel" id="phoneDisplay" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Department</label>
+              <input type="text" id="department" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Semester</label>
+              <input type="text" id="semester" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Session</label>
+              <input type="text" id="session" readonly />
+            </div>
+
+            <div class="form-group">
+              <label>Date of Birth</label>
+              <input type="text" id="dateOfBirth" readonly />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Address</label>
+            <textarea id="addressDisplay" rows="3" readonly></textarea>
+          </div>
+        </form>
+      </div>
+
+      <!-- UPDATE REQUEST SECTION -->
+      <div class="card" id="updateSection" style="display: none;">
+        <div class="section-header">
+          <span class="section-title">Request Profile Update</span>
+        </div>
+
+        <form id="updateForm" class="form" onsubmit="requestProfileUpdate(event)">
+          <p style="color: var(--text-muted); margin-bottom: 1rem;">
+            Note: Profile updates require admin approval. Only contact information can be updated.
+          </p>
+
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Phone Number</label>
+              <input type="tel" id="phone" required />
+            </div>
+
+          </div>
+
+          <div class="form-group">
+            <label>Address</label>
+            <textarea id="updateAddress" rows="3" required></textarea>
+          </div>
+
+          <div class="form-group">
+            <label>Reason for Update</label>
+            <textarea id="reason" rows="2" required placeholder="Explain why you need to update your profile"></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-primary">
+            <i class="ph ph-paper-plane-right"></i> Submit Request
+          </button>
+        </form>
+      </div>
+
+      <!-- CHANGE PASSWORD -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Change Password</span>
+        </div>
+
+        <form id="passwordForm" class="form" onsubmit="changePassword(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Current Password</label>
+              <input type="password" id="currentPassword" required />
+            </div>
+
+            <div class="form-group">
+              <label>New Password</label>
+              <input type="password" id="newPassword" required minlength="8" />
+            </div>
+
+            <div class="form-group">
+              <label>Confirm New Password</label>
+              <input type="password" id="confirmPassword" required minlength="8" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary">
+            <i class="ph ph-lock-key"></i> Change Password
+          </button>
+        </form>
+      </div>
+
+      <!-- DOCUMENTS -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Documents</span>
+        </div>
+
+        <div style="display: flex; gap: 1rem; flex-wrap: wrap; padding: 1rem;">
+          <button class="btn btn-primary" onclick="downloadReportCard()">
+            <i class="ph ph-file-pdf"></i> Download Report Card
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header"><span class="section-title">Profile update request history</span></div>
+        <div id="requestHistory" class="form-grid"><p>Loading request history...</p></div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>
+      loadStudentLayout();
+    </script>
+    <script src="/assets/js/student-js/toast.js"></script>
+    <script src="/assets/js/student-js/profile.js"></script>
+  </body>
+</html>

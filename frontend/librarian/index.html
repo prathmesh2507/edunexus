@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Librarian Dashboard | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- LIBRARIAN CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+
+    <!-- CHARTJS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body
+    data-dashboard="true"
+    data-page-title="LIBRARY DASHBOARD"
+    data-page-description="Library management overview"
+  >
+    <main class="main-content">
+
+      <!-- STATS -->
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <!-- QUICK ACTIONS -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Quick Actions</span>
+        </div>
+        <div class="quick-actions">
+          <button class="btn btn-primary" onclick="window.location.href='issue-return.html'">
+            <i class="ph ph-arrow-square-out"></i> Issue Book
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='issue-return.html'">
+            <i class="ph ph-arrow-square-in"></i> Return Book
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='books.html'">
+            <i class="ph ph-plus-circle"></i> Add New Book
+          </button>
+          <button class="btn btn-primary" onclick="window.location.href='fines.html'">
+            <i class="ph ph-currency-dollar"></i> Collect Fine
+          </button>
+        </div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="charts-wrapper">
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Issue/Return Trend</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="issueReturnChart"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="chart-card-header">
+            <span class="chart-title">Popular Books</span>
+          </div>
+          <div class="chart-container">
+            <canvas id="popularBooksChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECENT ACTIVITY -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Recent Issues/Returns</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Book</th>
+                <th>Action</th>
+                <th>Date</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="activityTable">
+              <tr>
+                <td colspan="5" style="text-align: center; color: var(--text-muted);">
+                  Loading activities...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- OVERDUE BOOKS -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Overdue Books</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Book</th>
+                <th>Issue Date</th>
+                <th>Due Date</th>
+                <th>Days Overdue</th>
+                <th>Fine</th>
+              </tr>
+            </thead>
+            <tbody id="overdueTable">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted);">
+                  Loading overdue books...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/librarian-js/global.js"></script>
+    <script>
+      loadLibrarianLayout();
+    </script>
+    <script src="/assets/js/librarian-js/toast.js"></script>
+    <script src="/assets/js/librarian-js/librarian.js"></script>
+  </body>
+</html>
