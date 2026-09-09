@@ -79,7 +79,7 @@
 <!-- SCHEDULE BACKUPS (FULL WIDTH) -->
 <section class="card settings-card fade-in">
   <h3>Scheduled Backups</h3>
-  <p class="text-muted">Automatically create backups on a schedule.</p>
+  <p class="text-muted">Automatically create backups on a schedule. Times are UTC.</p>
 
   <div class="schedule-row">
     <select id="backupFrequency">
@@ -128,7 +128,7 @@
   <div id="toastContainer"></div>
 
   <script>
-  window.API_BASE = "http://localhost:5000";
+  window.API_BASE = window.location.origin;
 </script>
   <!-- GLOBAL JS -->
   <script src="../assets/js/login-js/auth.js"></script>

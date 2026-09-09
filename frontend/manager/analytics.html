@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>System Analytics | EduNexus</title>
+    <link rel="stylesheet" href="../assets/css/manager%20css/theme.css" />
+    <link rel="stylesheet" href="../assets/css/manager%20css/manager.css" />
+    <link rel="stylesheet" href="../assets/css/manager%20css/analytics.css" />
+    <script src="https://unpkg.com/phosphor-icons"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+  <body data-page-title="SYSTEM ANALYTICS" data-page-description="Live institution-wide role and department distribution">
+    <main class="main-content">
+      <div class="stats-grid" id="analyticsStats"></div>
+      <div class="charts-wrapper">
+        <section class="card">
+          <div class="chart-card-header"><span class="chart-title">Users by role</span></div>
+          <div class="chart-container"><canvas id="rolesChart"></canvas></div>
+        </section>
+        <section class="card">
+          <div class="chart-card-header"><span class="chart-title">Students by department</span></div>
+          <div class="chart-container"><canvas id="studentsChart"></canvas></div>
+        </section>
+      </div>
+      <section class="section-block card logs-card">
+        <h2 class="section-title mb-16">Recent activity</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Activity</th><th>Performed by</th><th>When</th></tr></thead>
+            <tbody id="analyticsLogs"><tr><td colspan="3">Loading activity...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script>window.API_BASE = window.location.origin;</script>
+    <script src="../assets/js/login-js/auth.js"></script>
+    <script src="../assets/js/manager-js/global.js"></script>
+    <script>loadManagerLayout();</script>
+    <script src="../assets/js/manager-js/analytics.js"></script>
+  </body>
+</html>

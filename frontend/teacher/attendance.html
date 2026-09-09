@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Mark Attendance | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- TEACHER CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="MARK ATTENDANCE"
+    data-page-description="Record student attendance"
+  >
+    <main class="main-content">
+
+      <!-- ATTENDANCE FORM -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Mark Attendance</span>
+        </div>
+
+        <form id="attendanceForm" class="form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Course</label>
+              <select id="courseSelect" required>
+                <option value="">Loading courses...</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label>Date</label>
+              <input type="date" id="attendanceDate" required />
+            </div>
+
+            <div class="form-group">
+              <label>Period</label>
+              <select id="periodSelect" required>
+                <option value="">Select Period</option>
+                <option value="1">Period 1</option>
+                <option value="2">Period 2</option>
+                <option value="3">Period 3</option>
+                <option value="4">Period 4</option>
+                <option value="5">Period 5</option>
+                <option value="6">Period 6</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="display: flex; align-items: flex-end;">
+              <button type="button" class="btn btn-primary" onclick="loadStudents()">
+                <i class="ph ph-magnifying-glass"></i> Load Students
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <!-- STUDENT LIST -->
+      <div class="card" id="studentListCard" style="display: none;">
+        <div class="section-header">
+          <span class="section-title">Student List</span>
+          <div style="display: flex; gap: 0.5rem;">
+            <button class="btn btn-sm btn-primary" onclick="markAllPresent()">
+              <i class="ph ph-check-circle"></i> Mark All Present
+            </button>
+            <button class="btn btn-sm btn-success" onclick="submitAttendance()">
+              <i class="ph ph-floppy-disk"></i> Submit Attendance
+            </button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Roll No</th>
+                <th>Name</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="studentsTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ATTENDANCE HISTORY -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Recent Attendance</span>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Date</th>
+                <th>Period</th>
+                <th>Present</th>
+                <th>Absent</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="historyTable">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted);">
+                  Loading history...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/teacher-js/global.js"></script>
+    <script>
+      loadTeacherLayout();
+    </script>
+    <script src="/assets/js/teacher-js/toast.js"></script>
+    <script src="/assets/js/teacher-js/attendance.js"></script>
+  </body>
+</html>

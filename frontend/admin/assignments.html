@@ -1,1 +1,48 @@
-<!-- THIS PAGE WILL CONTAIN THE ASSIGNMENTS FOR THE ADMINISTRATOR -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teacher Assignments | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/assignments.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Teacher Assignments" data-page-description="Connect department teachers with their courses">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero">
+          <div><h2>Course teaching assignments</h2><p>Assign a teacher to an existing course. Assignments are limited to your department.</p></div>
+        </section>
+        <section class="card module-panel">
+          <h2>New assignment</h2>
+          <form id="assignmentForm" class="module-form-grid">
+            <div class="module-field"><label for="courseSelect">Course</label><select id="courseSelect" required><option value="">Loading courses...</option></select></div>
+            <div class="module-field"><label for="teacherSelect">Teacher</label><select id="teacherSelect" required><option value="">Loading teachers...</option></select></div>
+            <div class="module-form-actions"><button class="btn-gold" type="submit">Assign teacher</button></div>
+          </form>
+        </section>
+        <section class="card module-panel">
+          <div class="module-panel-header"><h2>Current assignments</h2><button class="btn-soft" id="refreshAssignments" type="button">Refresh</button></div>
+          <div class="module-filters">
+            <input id="assignmentSearch" type="search" aria-label="Search assignments" placeholder="Search by course or teacher" />
+          </div>
+          <div class="module-table-wrap">
+            <table class="module-table">
+              <thead><tr><th>Course</th><th>Teacher</th><th>Academic period</th><th>Action</th></tr></thead>
+              <tbody id="assignmentsTable"><tr><td class="empty-row" colspan="4">Loading assignments...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/assignments.js"></script>
+  </body>
+</html>

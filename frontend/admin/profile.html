@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Profile | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/profile.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Admin Profile" data-page-description="View your account details and manage your password">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero"><div><h2>Account details</h2><p>Identity and department are controlled by your institution administrator.</p></div></section>
+        <section class="module-grid">
+          <div class="card module-stat"><span>Name</span><strong id="profileFullName">Loading...</strong></div>
+          <div class="card module-stat"><span>Email</span><strong id="profileEmail">Loading...</strong></div>
+          <div class="card module-stat"><span>Role</span><strong id="profileRole">Loading...</strong></div>
+          <div class="card module-stat"><span>Department</span><strong id="profileDepartment">Loading...</strong></div>
+        </section>
+        <section class="card module-panel">
+          <h2>Change password</h2>
+          <form id="passwordForm" class="module-form-grid">
+            <div class="module-field wide"><label for="currentPassword">Current password</label><input id="currentPassword" type="password" autocomplete="current-password" required /></div>
+            <div class="module-field"><label for="newPassword">New password</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required /></div>
+            <div class="module-field"><label for="confirmPassword">Confirm new password</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required /></div>
+            <div class="module-form-actions"><button class="btn-gold" type="submit">Update password</button></div>
+          </form>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/profile.js"></script>
+  </body>
+</html>

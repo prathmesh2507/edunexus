@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profile Requests | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/requests.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Profile Update Requests" data-page-description="Review and resolve student profile change requests">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero"><div><h2>Student profile requests</h2><p>Approve valid profile changes or reject requests with a clear reason. Approved changes are applied to the student record.</p></div></section>
+        <section class="card module-panel">
+          <div class="module-panel-header"><h2>Pending requests <span class="module-status" id="requestCount">0</span></h2><button class="btn-soft" id="refreshRequests" type="button">Refresh</button></div>
+          <div class="module-table-wrap">
+            <table class="module-table">
+              <thead><tr><th>Student</th><th>Requested changes</th><th>Date</th><th>Actions</th></tr></thead>
+              <tbody id="requestsTable"><tr><td class="empty-row" colspan="4">Loading requests...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/requests.js"></script>
+  </body>
+</html>

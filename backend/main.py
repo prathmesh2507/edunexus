@@ -1,23 +1,7 @@
-from flask import Flask, render_template
-from flask_cors import CORS
-from extensions import mongo, jwt
-from config import Config
-from routes.auth_routes import auth_bp
-from routes.manager_routes import manager_bp
+"""Compatibility entry point; the application factory lives in app.py."""
 
-app = Flask(__name__, template_folder="../frontend/templates", static_folder="../frontend/static")
-app.config.from_object(Config)
+from app import app
 
-CORS(app)
-mongo.init_app(app)
-jwt.init_app(app)
-
-app.register_blueprint(auth_bp, url_prefix="/auth")
-app.register_blueprint(manager_bp, url_prefix="/manager")
-
-@app.route("/")
-def home():
-    return render_template("manager_dashboard.html")
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=app.config.get("DEBUG", False), use_reloader=False)

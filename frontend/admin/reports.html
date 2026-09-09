@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Department Reports | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/reports.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Department Reports" data-page-description="Export current department data">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero"><div><h2>Department report</h2><p>Generate a PDF report using the current department's actual student, teacher, course, and academic period records.</p></div></section>
+        <section class="module-grid" aria-label="Department report summary">
+          <div class="card module-stat"><span>Students</span><strong id="reportStudents">—</strong></div>
+          <div class="card module-stat"><span>Teachers</span><strong id="reportTeachers">—</strong></div>
+          <div class="card module-stat"><span>Courses</span><strong id="reportCourses">—</strong></div>
+          <div class="card module-stat"><span>Academic periods</span><strong id="reportPeriods">—</strong></div>
+        </section>
+        <section class="card module-panel">
+          <div class="module-panel-header"><div><h2>Export report</h2><p class="module-muted">The report is scoped to your assigned department.</p></div><button class="btn-gold" id="downloadReport" type="button"><i class="ph ph-download-simple"></i> Download PDF</button></div>
+          <p id="reportStatus" class="module-muted" aria-live="polite"></p>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/reports.js"></script>
+  </body>
+</html>

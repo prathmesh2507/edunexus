@@ -286,23 +286,6 @@ document.addEventListener("click", (e) => {
   }
 });
 
-async function authFetch(url, options = {}) {
-
-  const token = localStorage.getItem("ed_access");
-
-  options.headers = {
-    "Content-Type": "application/json",
-    ...(options.headers || {}),
-  };
-
-  if (token) {
-    options.headers["Authorization"] = `Bearer ${token}`;
-  }
-
-  return fetch(url, options);
-}
-
-
 async function loadAdminLayout(){
 
   const res = await fetch("/assets/layout/admin-layout.html");
@@ -315,12 +298,6 @@ async function loadAdminLayout(){
   if (window.AppLayout) {
     AppLayout.initLayout();
   }
-}
-
-function clearAuth() {
-  localStorage.removeItem("ed_access");
-  localStorage.removeItem("ed_refresh");
-  localStorage.removeItem("ed_user");
 }
 
 document.addEventListener("DOMContentLoaded", () => {

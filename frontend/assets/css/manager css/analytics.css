@@ -1,0 +1,15 @@
+.analytics-stat {
+  min-width: 0;
+}
+
+.analytics-empty {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+@media (max-width: 760px) {
+  .analytics-stat {
+    grid-column: span 1;
+  }
+}

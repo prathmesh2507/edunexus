@@ -22,7 +22,33 @@ class CoursesManager {
   async init() {
     this.cacheDOM();
     this.bindEvents();
+    await this.loadAcademicPeriods();
     await this.loadCourses();
+  }
+
+  async loadAcademicPeriods() {
+    const select = document.getElementById("courseYearSem");
+    try {
+      const response = await authFetch(`${API}/admin/dashboard`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.msg || "Could not load academic periods.");
+      const periods = data.stats?.years_sems || [];
+      select.replaceChildren(new Option("Select an academic period", ""));
+      periods.forEach((period) => {
+        select.append(new Option(
+          `${period.name} (${period.type === "sem" ? "Semester" : "Year"})`,
+          period.name,
+        ));
+      });
+      if (!periods.length) {
+        select.replaceChildren(new Option("Create an academic period first", ""));
+        document.getElementById("btnAddCourse").disabled = true;
+      }
+    } catch (error) {
+      select.replaceChildren(new Option("Could not load periods", ""));
+      document.getElementById("btnAddCourse").disabled = true;
+      showToast(error.message || "Could not load academic periods.", "error");
+    }
   }
 
   cacheDOM() {
@@ -44,28 +70,10 @@ class CoursesManager {
       openModal("addCourseModal");
     });
 
-    const nameInput = document.getElementById("courseName");
     const preview = document.getElementById("courseCodePreview");
 
-    nameInput?.addEventListener("input", () => {
-      const val = nameInput.value.trim();
-
-      if (!val) {
-        preview.innerText = "Auto-generated";
-        return;
-      }
-
-      const words = val.split(" ");
-      let prefix = words
-        .map((w) => w[0])
-        .join("")
-        .toUpperCase();
-
-      if (prefix.length < 2) prefix += "X";
-
-      const randomNum = Math.floor(100 + Math.random() * 300);
-
-      preview.innerText = prefix + randomNum;
+    document.getElementById("courseName")?.addEventListener("input", () => {
+      preview.innerText = "Generated when saved";
     });
 
     // ADD COURSE
@@ -77,12 +85,10 @@ class CoursesManager {
         const course_name = document.getElementById("courseName").value.trim();
 
 
-        const year_sem_name = document
-          .getElementById("courseYearSem")
-          .value.trim();
+        const year_sem_name = document.getElementById("courseYearSem").value;
 
-        if (!course_name) {
-          showToast("Course name required", "error");
+        if (!course_name || !year_sem_name) {
+          showToast("Course name and academic period are required.", "error");
           return;
         }
 

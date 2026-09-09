@@ -11,11 +11,10 @@ from flask_jwt_extended import (
     get_jwt,
     get_jti,
 )
+from pymongo import ReturnDocument
+from uuid import uuid4
 from extensions import mongo, bcrypt
 from flask_jwt_extended import decode_token
-from datetime import datetime
-
-
 auth_bp = Blueprint("auth", __name__)
 
 
@@ -42,11 +41,12 @@ def register():
 
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
-    name = data.get("name") or ""
-    role = data.get("role") or "Student"
+    name = (data.get("full_name") or data.get("name") or "").strip()
+    if len(password) < 8:
+        return jsonify({"error": "Password must be at least 8 characters"}), 422
 
-    if not email or not password:
-        return jsonify({"error": "Email and password are required"}), 400
+    if not email or not password or not name:
+        return jsonify({"error": "Name, email, and password are required"}), 400
 
     existing = mongo.db.users.find_one({"email": email})
     if existing:
@@ -57,10 +57,12 @@ def register():
         hashed = hashed.decode("utf-8")
 
     user_doc = {
+        "user_id": f"STU-{uuid4().hex[:12].upper()}",
         "email": email,
         "password": hashed,
-        "name": name,
-        "role": role,
+        "full_name": name,
+        "role": "Student",
+        "is_active": True,
         "created_at": datetime.utcnow(),
     }
 
@@ -134,6 +136,7 @@ def login():
     mongo.db.refresh_tokens.insert_one({
         "jti": refresh_jti,
         "user_id": user_id,
+        "public_id": public_id,
         "created_at": datetime.utcnow(),
         "expires_at": datetime.utcnow() + current_app.config["JWT_REFRESH_TOKEN_EXPIRES"],
         "revoked": False,
@@ -156,49 +159,64 @@ def login():
 @jwt_required(refresh=True)
 def refresh():
     jwt_data = get_jwt()
-    user_id = jwt_data["sub"]
+    public_id = jwt_data["sub"]
     current_jti = jwt_data["jti"]
 
-    # Find token in DB
-    token_doc = mongo.db.refresh_tokens.find_one({"jti": current_jti})
-    if not token_doc or token_doc.get("revoked"):
+    token_doc = mongo.db.refresh_tokens.find_one_and_update(
+        {"jti": current_jti, "revoked": False},
+        {"$set": {"revoked": True}},
+        return_document=ReturnDocument.BEFORE,
+    )
+    if not token_doc:
         return jsonify({"error": "Refresh token invalid or revoked"}), 401
 
-    if token_doc["expires_at"] < datetime.utcnow():
+    if token_doc.get("expires_at") and token_doc["expires_at"] < datetime.utcnow():
         return jsonify({"error": "Refresh token expired"}), 401
 
-    # Get user
-    user = mongo.db.users.find_one({"_id": ObjectId(user_id)})
+    user_object_id = token_doc.get("user_id")
+    user = None
+    if user_object_id and ObjectId.is_valid(str(user_object_id)):
+        user = mongo.db.users.find_one({"_id": ObjectId(str(user_object_id))})
+    if not user:
+        user = mongo.db.users.find_one({"user_id": public_id})
     if not user:
         return jsonify({"error": "User not found"}), 404
+    if not user.get("is_active", True):
+        return jsonify({"error": "Account disabled. Contact administrator."}), 403
 
     role = user.get("role", "Student")
+    public_id = user.get("user_id") or str(user["_id"])
 
-    # ----------------------------------------------------------
-    # 🔥 Generate new tokens (ROTATION)
-    # ----------------------------------------------------------
     new_access = create_access_token(
-        identity=user_id,
+        identity=public_id,
         additional_claims={"role": role}
     )
-    new_refresh = create_refresh_token(identity=user_id)
+    new_refresh = create_refresh_token(identity=public_id)
+    new_access_jti = get_jti(new_access)
     new_jti = get_jti(new_refresh)
 
-    # Revoke old refresh token
-    mongo.db.refresh_tokens.update_one(
-        {"jti": current_jti},
-        {"$set": {"revoked": True, "replaced_by": new_jti}}
-    )
+    user_id = str(user["_id"])
+    mongo.db.sessions.insert_one({
+        "jti": new_access_jti,
+        "user_id": user_id,
+        "role": role,
+        "revoked": False,
+        "created_at": datetime.utcnow(),
+    })
 
-    # Insert new refresh token
     mongo.db.refresh_tokens.insert_one({
         "jti": new_jti,
         "user_id": user_id,
+        "public_id": public_id,
         "created_at": datetime.utcnow(),
         "expires_at": datetime.utcnow() + current_app.config["JWT_REFRESH_TOKEN_EXPIRES"],
         "revoked": False,
         "replaced_by": None
     })
+    mongo.db.refresh_tokens.update_one(
+        {"jti": current_jti},
+        {"$set": {"replaced_by": new_jti}}
+    )
 
     return jsonify({
         "status": "ok",
@@ -228,6 +246,42 @@ def me():
     return jsonify(_sanitize_user(user)), 200
 
 
+@auth_bp.route("/change-password", methods=["POST"])
+@jwt_required()
+def change_password():
+    identity = get_jwt_identity()
+    user = mongo.db.users.find_one({"user_id": identity})
+    if not user and ObjectId.is_valid(str(identity)):
+        user = mongo.db.users.find_one({"_id": ObjectId(str(identity))})
+    if not user:
+        return jsonify({"error": "User not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+    current_password = data.get("current_password") or ""
+    new_password = data.get("new_password") or ""
+    if not current_password or not new_password:
+        return jsonify({"error": "Current and new passwords are required"}), 422
+    if len(new_password) < 8:
+        return jsonify({"error": "New password must be at least 8 characters"}), 422
+    if not bcrypt.check_password_hash(user.get("password", ""), current_password):
+        return jsonify({"error": "Current password is incorrect"}), 403
+
+    hashed = bcrypt.generate_password_hash(new_password)
+    if isinstance(hashed, bytes):
+        hashed = hashed.decode("utf-8")
+    user_id = str(user["_id"])
+    mongo.db.users.update_one({"_id": user["_id"]}, {"$set": {"password": hashed}})
+    mongo.db.sessions.update_many(
+        {"user_id": user_id},
+        {"$set": {"revoked": True, "revoked_at": datetime.utcnow()}},
+    )
+    mongo.db.refresh_tokens.update_many(
+        {"user_id": user_id, "revoked": False},
+        {"$set": {"revoked": True}},
+    )
+    return jsonify({"status": "ok", "message": "Password changed. Sign in again."}), 200
+
+
 
 # =====================================================
 # 🔵 LOGOUT (Revoke all refresh tokens for this user)
@@ -238,8 +292,23 @@ def logout():
     uid = get_jwt_identity()
 
     if uid:
+        claims = get_jwt()
+        session = mongo.db.sessions.find_one({"jti": claims.get("jti")})
+        if session:
+            mongo.db.sessions.update_one(
+                {"jti": claims["jti"]},
+                {"$set": {"revoked": True, "revoked_at": datetime.utcnow()}},
+            )
+        refresh_query = {"public_id": str(uid), "revoked": False}
+        if session and session.get("user_id"):
+            refresh_query = {
+                "$or": [
+                    {"public_id": str(uid), "revoked": False},
+                    {"user_id": session["user_id"], "revoked": False},
+                ]
+            }
         mongo.db.refresh_tokens.update_many(
-            {"user_id": str(uid), "revoked": False},
+            refresh_query,
             {"$set": {"revoked": True}}
         )
 

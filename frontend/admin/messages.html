@@ -1,1 +1,45 @@
-<!-- THIS PAGE WILL CONTAIN THE MESSAGES FOR THE ADMINISTRATOR -->
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Department Messages | EduNexus</title>
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+    <link rel="stylesheet" href="/assets/css/admin/messages.css" />
+    <link rel="stylesheet" href="/assets/css/admin/modules.css" />
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+  </head>
+  <body data-page-title="Messages" data-page-description="Send and review department messages">
+    <main class="main-content">
+      <div class="module-stack">
+        <section class="card module-hero"><div><h2>Department messages</h2><p>Send a message to a teacher or student in your department and review messages received by your admin account.</p></div></section>
+        <section class="card module-panel">
+          <h2>Compose message</h2>
+          <form id="messageForm" class="module-form-grid">
+            <div class="module-field"><label for="messageRecipient">Recipient</label><select id="messageRecipient" required><option value="">Loading department users...</option></select></div>
+            <div class="module-field"><label for="messageSubject">Subject</label><input id="messageSubject" maxlength="160" required /></div>
+            <div class="module-field wide"><label for="messageBody">Message</label><textarea id="messageBody" maxlength="5000" required></textarea></div>
+            <div class="module-form-actions"><button class="btn-gold" type="submit">Send message</button></div>
+          </form>
+        </section>
+        <section class="card module-panel">
+          <div class="module-panel-header"><h2>Inbox and sent messages</h2><button class="btn-soft" id="refreshMessages" type="button">Refresh</button></div>
+          <div class="module-filters"><input type="search" id="messageSearch" placeholder="Search subject, recipient or message" aria-label="Search messages" /></div>
+          <div class="module-table-wrap">
+            <table class="module-table">
+              <thead><tr><th>Direction</th><th>Subject</th><th>Message</th><th>Contact</th><th>Sent</th></tr></thead>
+              <tbody id="messagesTable"><tr><td class="empty-row" colspan="5">Loading messages...</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+    <div id="toastContainer"></div>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/admin/global.js"></script>
+    <script>loadAdminLayout();</script>
+    <script src="/assets/js/admin/toast.js"></script>
+    <script src="/assets/js/admin/messages.js"></script>
+  </body>
+</html>

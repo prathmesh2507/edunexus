@@ -3,26 +3,22 @@
 from datetime import datetime
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
-from apscheduler.schedulers.background import BackgroundScheduler
 from routes.manager_routes import generate_backup
-from config import Config
-from extensions import mongo, bcrypt, jwt, limiter
+from config import get_config
+from extensions import db, migrate, mongo, bcrypt, jwt, limiter
+from utils.backup_scheduler import scheduler, schedule_backup
 import os
 
-scheduler = BackgroundScheduler()
-
-def auto_backup_job():
-    backup = generate_backup()
-    mongo.db.backups.insert_one({
-        "created_at": datetime.utcnow(),
-        "data": backup
-    })
-
-scheduler.add_job(auto_backup_job, 'interval', days=1)
-scheduler.start()
+def auto_backup_job(app):
+    with app.app_context():
+        backup = generate_backup()
+        mongo.db.backups.insert_one({
+            "created_at": datetime.utcnow(),
+            "data": backup,
+        })
 
 
-def create_app():
+def create_app(test_config=None):
     app = Flask(
         __name__,
         static_folder="../frontend",       # Serve frontend assets
@@ -30,16 +26,22 @@ def create_app():
     )
 
     # Load Flask config
-    app.config.from_object(Config)
+    app.config.from_object(get_config())
+    if test_config:
+        app.config.update(test_config)
+    app.config["BACKUP_JOB"] = auto_backup_job
 
-    # CORS must allow credentials when using cookie-based JWT
-    CORS(app, supports_credentials=True)
+    CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=False)
 
     # Init extensions
     mongo.init_app(app)
     bcrypt.init_app(app)
     jwt.init_app(app)
     limiter.init_app(app)
+    if app.config.get("SQLALCHEMY_DATABASE_URI"):
+        db.init_app(app)
+        migrate.init_app(app, db)
+        from models import relational  # noqa: F401
 
     # -----------------------------
     # 🔥 API ROUTES
@@ -50,6 +52,7 @@ def create_app():
     from routes.teacher_routes import teacher_bp
     from routes.student_routes import student_bp
     from routes.settings_routes import settings_bp
+    from routes.librarian_routes import librarian_bp
 
 
     app.register_blueprint(manager_bp, url_prefix="/manager")
@@ -58,7 +61,19 @@ def create_app():
     app.register_blueprint(teacher_bp, url_prefix="/teacher")
     app.register_blueprint(student_bp, url_prefix="/student")
     app.register_blueprint(settings_bp, url_prefix="/settings")
+    app.register_blueprint(librarian_bp, url_prefix="/librarian")
 
+    if not app.config.get("TESTING"):
+        settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
+        if settings and settings.get("enabled"):
+            schedule_backup(
+                app,
+                settings.get("frequency", "daily"),
+                settings.get("time", "00:00"),
+                auto_backup_job,
+            )
+        elif app.config.get("AUTO_BACKUP_ENABLED"):
+            schedule_backup(app, "daily", "00:00", auto_backup_job)
 
     # -----------------------------
     # 🔥 FRONTEND ROUTE
@@ -74,4 +89,3 @@ app = create_app()
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5000, debug=True, use_reloader=False)
-

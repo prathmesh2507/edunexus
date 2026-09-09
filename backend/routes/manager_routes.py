@@ -1,5 +1,6 @@
-from flask import Blueprint, request, jsonify, send_file
+from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_jwt_extended import get_jwt_identity, jwt_required
+from bson import json_util
 from extensions import mongo, bcrypt
 from middleware.auth_middleware import role_required
 from datetime import datetime
@@ -13,6 +14,7 @@ from openpyxl import Workbook
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib import colors
+from utils.backup_scheduler import schedule_backup
 
 
 manager_bp = Blueprint("manager_bp", __name__)
@@ -28,20 +30,15 @@ def generate_department_key(name):
 
 
 def generate_backup():
-    collections = ["users", "departments", "years_sems", "logs"]
-    backup = {}
-
-    for col in collections:
-        if col == "logs":
-            backup[col] = list(
-                mongo.db.logs.find({}, {"_id": 0})
-                .sort("timestamp", -1)
-                .limit(50)  # 🔥 LIMIT
-            )
-        else:
-            backup[col] = list(mongo.db[col].find({}, {"_id": 0}))
-
-    return backup
+    excluded = {"sessions", "refresh_tokens", "backups", "safety_backups"}
+    collections = [
+        name for name in mongo.db.list_collection_names()
+        if not name.startswith("system.") and name not in excluded
+    ]
+    return {
+        name: list(mongo.db[name].find({}))
+        for name in collections
+    }
 
 
 # ------------------------------
@@ -253,8 +250,6 @@ def manager_dashboard():
         "teachers": total_teachers,
         "students": total_students,
         "librarians": total_librarians,
-        "active_sessions": random.randint(3, 15),  # placeholder for now
-        "attendance_overview": random.randint(70, 95),  # simulated %
     }
 
     return jsonify({"status": "ok", "stats": stats}), 200
@@ -315,7 +310,7 @@ def backup_data():
     # JSON BACKUP (FULL DATA)
     # -------------------------
     if fmt == "json":
-        buffer = io.BytesIO(json.dumps(backup, indent=4, default=str).encode("utf-8"))
+        buffer = io.BytesIO(json_util.dumps(backup, indent=4).encode("utf-8"))
         return send_file(
             buffer,
             as_attachment=True,
@@ -543,13 +538,28 @@ def restore_backup():
         return jsonify({"error": "File too large"}), 400
 
     try:
-        backup = json.load(file)
-    except:
+        backup = json_util.loads(file.read())
+    except (ValueError, TypeError):
         return jsonify({"error": "Invalid JSON file"}), 400
 
-    required_keys = {"users", "departments", "years_sems", "logs"}
-    if not required_keys.issubset(set(backup.keys())):
+    if not isinstance(backup, dict) or not backup:
         return jsonify({"error": "Invalid backup structure"}), 400
+    allowed_collections = set(mongo.db.list_collection_names()) | {
+        "users", "departments", "years_sems", "courses", "teacher_assignments",
+        "attendance", "marks", "resources", "announcements", "messages",
+        "update_requests", "books", "book_issues", "book_fines", "backup_settings",
+        "logs",
+    }
+    if any(
+        collection not in allowed_collections
+        or collection.startswith("system.")
+        or not isinstance(records, list)
+        for collection, records in backup.items()
+    ):
+        return jsonify({"error": "Backup contains unsupported collection data"}), 400
+    required_collections = {"users", "departments", "years_sems", "logs"}
+    if not required_collections.issubset(backup):
+        return jsonify({"error": "Backup is missing required system collections"}), 400
 
     # 🔥 Auto safety backup
     safety_backup = generate_backup()
@@ -560,12 +570,12 @@ def restore_backup():
     })
 
     # 🔥 Perform restore
-    collections = ["users", "departments", "years_sems", "logs"]
-
-    for col in collections:
-        mongo.db[col].delete_many({})
-        if col in backup:
-            mongo.db[col].insert_many(backup[col])
+    mongo.db.sessions.delete_many({})
+    mongo.db.refresh_tokens.delete_many({})
+    for collection, records in backup.items():
+        mongo.db[collection].delete_many({})
+        if records:
+            mongo.db[collection].insert_many(records)
 
     mongo.db.logs.insert_one({
         "action": "System restored from backup",
@@ -573,8 +583,6 @@ def restore_backup():
         "timestamp": datetime.utcnow(),
         "level": "critical"
     })
-    
-    print("CONFIRM RECEIVED:", confirm_phrase)
     
     return jsonify({
         "status": "ok",
@@ -590,14 +598,21 @@ def restore_backup():
 @jwt_required()
 @role_required("Manager")
 def set_backup_schedule():
-    data = request.get_json()
+    data = request.get_json() or {}
 
     frequency = data.get("frequency")  # daily / weekly
     time = data.get("time")  # HH:MM
 
     if frequency not in ["daily", "weekly"]:
         return jsonify({"error": "Invalid frequency"}), 400
+    try:
+        datetime.strptime(time, "%H:%M")
+    except (TypeError, ValueError):
+        return jsonify({"error": "time must use HH:MM format"}), 400
 
+    app = current_app._get_current_object()
+    if app.config.get("TESTING"):
+        return jsonify({"error": "Backup scheduling is disabled in testing"}), 400
     mongo.db.backup_settings.update_one(
         {"_id": "system"},
         {
@@ -610,6 +625,10 @@ def set_backup_schedule():
         },
         upsert=True,
     )
+    try:
+        schedule_backup(app, frequency, time, app.config["BACKUP_JOB"])
+    except (KeyError, ValueError) as error:
+        return jsonify({"error": str(error)}), 500
 
     mongo.db.logs.insert_one(
         {
@@ -630,6 +649,13 @@ def set_backup_schedule():
 @role_required("Manager")
 def get_backup_schedule():
     settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
+    if settings is None:
+        enabled = current_app.config.get("AUTO_BACKUP_ENABLED", False)
+        settings = {
+            "enabled": enabled,
+            "frequency": "daily",
+            "time": "00:00",
+        }
     return jsonify({"settings": settings}), 200
 
 

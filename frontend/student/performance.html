@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>My Performance | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- STUDENT CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+
+    <!-- CHARTJS -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  </head>
+
+  <body
+    data-page-title="MY PERFORMANCE"
+    data-page-description="Track your academic performance"
+  >
+    <main class="main-content">
+
+      <!-- PERFORMANCE SUMMARY -->
+      <div class="stats-grid" id="performanceStats"></div>
+
+      <!-- MARKS BY COURSE -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">Marks by Course</span>
+          <button class="btn btn-sm btn-primary" onclick="downloadReportCard()">
+            <i class="ph ph-download"></i> Download Report Card
+          </button>
+        </div>
+
+        <div class="table-scroll">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Course</th>
+                <th>Assessment</th>
+                <th>Obtained</th>
+                <th>Total</th>
+                <th>Percentage</th>
+                <th>Grade</th>
+              </tr>
+            </thead>
+            <tbody id="marksTable">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--text-muted);">
+                  Loading marks...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- PERFORMANCE CHART -->
+      <div class="card">
+        <div class="chart-card-header">
+          <span class="chart-title">Performance Trend</span>
+        </div>
+        <div class="chart-container">
+          <canvas id="performanceTrendChart"></canvas>
+        </div>
+      </div>
+
+      <!-- GPA CALCULATOR -->
+      <div class="card">
+        <div class="section-header">
+          <span class="section-title">GPA Calculator</span>
+        </div>
+
+        <div id="gpaCalculator" style="padding: 1rem;">
+          <div style="text-align: center; color: var(--text-muted);">
+            Loading GPA data...
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>
+      loadStudentLayout();
+    </script>
+    <script src="/assets/js/student-js/toast.js"></script>
+    <script src="/assets/js/student-js/performance.js"></script>
+  </body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>My Courses | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+    <!-- GLOBAL THEME -->
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+
+    <!-- STUDENT CSS -->
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+
+    <!-- FONTS -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- ICONS -->
+    <script src="https://unpkg.com/phosphor-icons"></script>
+  </head>
+
+  <body
+    data-page-title="MY COURSES"
+    data-page-description="Enrolled courses and materials"
+  >
+    <main class="main-content">
+
+      <!-- COURSES GRID -->
+      <div id="coursesGrid" class="courses-grid">
+        <div style="text-align: center; padding: 2rem; color: var(--text-muted);">
+          Loading courses...
+        </div>
+      </div>
+
+    </main>
+
+    <div id="toastContainer"></div>
+
+    <script>
+      window.API = window.location.origin;
+    </script>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>
+      loadStudentLayout();
+    </script>
+    <script src="/assets/js/student-js/toast.js"></script>
+    <script src="/assets/js/student-js/courses.js"></script>
+  </body>
+</html>

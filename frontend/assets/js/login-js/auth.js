@@ -1,48 +1,31 @@
-/* auth.js
- * Central auth utilities:
- * - Secure-ish storage (simple obfuscation)
- * - Access + refresh token helpers
- * - authFetch() with auto-refresh
- */
+const API = window.API_BASE || window.location.origin;
 
-const API =
-  window.API_BASE ||
-  window.location.origin;
+const TOKEN_SALT = "edunexus_salt_v1";
+let refreshInProgress;
 
-
-// 🧠 Simple obfuscation (not hardcore crypto, but better than plain text)
-const SECRET_SALT = "edunexus_salt_v1";
-
-function obfuscate(str) {
-  if (!str) return "";
-  const mixed = SECRET_SALT + str.split("").reverse().join("");
-  return btoa(mixed);
+function encodeRefreshToken(token) {
+  return btoa(TOKEN_SALT + token.split("").reverse().join(""));
 }
 
-function deobfuscate(str) {
-  if (!str) return "";
+function decodeRefreshToken(value) {
+  if (!value) return "";
   try {
-    const decoded = atob(str);
-    if (!decoded.startsWith(SECRET_SALT)) return "";
-    const raw = decoded.slice(SECRET_SALT.length);
-    return raw.split("").reverse().join("");
-  } catch (e) {
-    console.warn("Failed to deobfuscate token", e);
-    return "";
+    const decoded = atob(value);
+    if (decoded.startsWith(TOKEN_SALT)) {
+      return decoded.slice(TOKEN_SALT.length).split("").reverse().join("");
+    }
+    return value;
+  } catch {
+    return value;
   }
 }
 
-// 🔐 Storage helpers
 function saveAuth(accessToken, refreshToken, user) {
-  if (accessToken) {
-    localStorage.setItem("ed_access", accessToken);
-  }
+  if (accessToken) localStorage.setItem("ed_access", accessToken);
   if (refreshToken) {
-    localStorage.setItem("ed_refresh", obfuscate(refreshToken));
+    localStorage.setItem("ed_refresh", encodeRefreshToken(refreshToken));
   }
-  if (user) {
-    localStorage.setItem("ed_user", JSON.stringify(user));
-  }
+  if (user) localStorage.setItem("ed_user", JSON.stringify(user));
 }
 
 function getAccessToken() {
@@ -50,15 +33,12 @@ function getAccessToken() {
 }
 
 function getRefreshToken() {
-  const raw = localStorage.getItem("ed_refresh");
-  return deobfuscate(raw);
+  return decodeRefreshToken(localStorage.getItem("ed_refresh"));
 }
 
 function getUser() {
-  const raw = localStorage.getItem("ed_user");
-  if (!raw) return null;
   try {
-    return JSON.parse(raw);
+    return JSON.parse(localStorage.getItem("ed_user") || "null");
   } catch {
     return null;
   }
@@ -70,79 +50,74 @@ function clearAuth() {
   localStorage.removeItem("ed_user");
 }
 
-// 🚀 Call /auth/refresh using refresh token
 async function refreshTokens() {
-  const refresh = getRefreshToken();
-  if (!refresh) throw new Error("No refresh token");
+  if (refreshInProgress) return refreshInProgress;
 
-  const res = await fetch(`${API}/auth/refresh`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${refresh}`,
-      "Content-Type": "application/json"
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) throw new Error("Your session has expired. Please sign in again.");
+
+  refreshInProgress = (async () => {
+    const response = await fetch(`${API}/auth/refresh`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${refreshToken}` },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token || !data.refresh_token) {
+      throw new Error(data.error || "Unable to refresh your session.");
     }
-  });
+    saveAuth(data.access_token, data.refresh_token, getUser());
+    return data.access_token;
+  })();
 
-  let data;
   try {
-    data = await res.json();
-  } catch {
-    throw new Error("Invalid refresh response");
+    return await refreshInProgress;
+  } finally {
+    refreshInProgress = undefined;
   }
-
-  if (!res.ok) {
-    throw new Error(data.error || "Refresh failed");
-  }
-
-  const { access_token, refresh_token } = data;
-  saveAuth(access_token, refresh_token, getUser());
-
-  return access_token;
 }
 
-// 🌐 Wrapper for authenticated API calls
 async function authFetch(url, options = {}) {
-  const finalOptions = { ...options };
-  finalOptions.headers = {
-  ...(options.headers || {}),
-};
-
-if (!(finalOptions.body instanceof FormData)) {
-  finalOptions.headers["Content-Type"] =
-    finalOptions.headers["Content-Type"] || "application/json";
-}
+  const headers = new Headers(options.headers || {});
+  const isFormData = options.body instanceof FormData;
+  if (!isFormData && options.body !== undefined && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (!headers.has("Accept")) headers.set("Accept", "application/json");
 
   const token = getAccessToken();
-  if (token) {
-    finalOptions.headers["Authorization"] = `Bearer ${token}`;
-  }
+  if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  let res = await fetch(url, finalOptions);
+  const requestOptions = { ...options, headers };
+  let response = await fetch(url, requestOptions);
+  if (response.status !== 401 || url.includes("/auth/refresh")) return response;
 
-  // If unauthorized, try refresh once
-  if (res.status === 401) {
-    try {
-      const newAccess = await refreshTokens();
-      finalOptions.headers["Authorization"] = `Bearer ${newAccess}`;
-      res = await fetch(url, finalOptions);
-    } catch (e) {
-      console.warn("Refresh failed, clearing auth", e);
-      clearAuth();
-      window.location.href = "/index.html";
-      return;
+  try {
+    const newAccessToken = await refreshTokens();
+    headers.set("Authorization", `Bearer ${newAccessToken}`);
+    response = await fetch(url, requestOptions);
+    if (response.status !== 401) return response;
+  } catch (error) {
+    clearAuth();
+    if (window.location.pathname !== "/index.html" && window.location.pathname !== "/") {
+      window.location.assign("/index.html");
     }
+    throw error;
   }
 
-  return res;
+  clearAuth();
+  if (window.location.pathname !== "/index.html" && window.location.pathname !== "/") {
+    window.location.assign("/index.html");
+  }
+  return response;
 }
 
 async function logoutUser() {
   try {
-    await authFetch(`${API}/auth/logout`, { method: "POST" });
-  } catch (e) {
-    console.warn("Logout request failed", e);
+    if (getAccessToken()) {
+      await authFetch(`${API}/auth/logout`, { method: "POST" });
+    }
   } finally {
     clearAuth();
-    window.location.href = "/index.html";
+    window.location.assign("/index.html");
   }
 }

@@ -86,16 +86,17 @@ async function saveBackupSchedule() {
   const frequency = document.getElementById("backupFrequency").value;
   const time = document.getElementById("backupTime").value;
 
-  const res = await authFetch("/manager/backup/schedule", {
-    method: "POST",
-    body: JSON.stringify({ frequency, time })
-  });
-
-  if (res && res.ok) {
+  try {
+    const res = await authFetch("/manager/backup/schedule", {
+      method: "POST",
+      body: JSON.stringify({ frequency, time })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Failed to save schedule");
     safeToast("Backup schedule saved", "success");
-    loadSchedule();
-  } else {
-    safeToast("Failed to save schedule", "error");
+    await loadSchedule();
+  } catch (error) {
+    safeToast(error.message || "Failed to save schedule", "error");
   }
 }
 
@@ -107,7 +108,10 @@ async function loadSchedule() {
   if (!res || !res.ok) return;
 
   const data = await res.json();
-  if (!data.settings) return;
+  if (!data.settings?.enabled) {
+    document.getElementById("nextBackupRun").textContent = "No schedule configured.";
+    return;
+  }
 
   document.getElementById("backupFrequency").value = data.settings.frequency;
   document.getElementById("backupTime").value = data.settings.time;
@@ -139,8 +143,6 @@ confirmInput.addEventListener("input", () => {
 confirmBtn.addEventListener("click", async () => {
   const fileInput = document.getElementById("restoreFile");
   const confirmValue = confirmInput.value.trim();
-
-  console.log("Typed phrase:", confirmValue);
 
   if (!fileInput.files.length) {
     safeToast("Select a JSON backup file", "error");
