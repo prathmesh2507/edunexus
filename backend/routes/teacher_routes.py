@@ -6,7 +6,7 @@ from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from reportlab.lib.units import inch
-from extensions import mongo, limiter
+from extensions import limiter, mongo
 from middleware.auth_middleware import role_required
 from models.attendance_model import (
     validate_attendance_data, validate_bulk_attendance,

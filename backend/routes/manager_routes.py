@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify, send_file, current_app
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from bson import json_util
-from extensions import mongo, bcrypt
+from extensions import bcrypt, mongo
 from middleware.auth_middleware import role_required
 from datetime import datetime
 from bson import ObjectId

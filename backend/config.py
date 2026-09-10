@@ -8,6 +8,15 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
+def _database_url():
+    url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    if url and url.startswith("postgres://"):
+        return "postgresql+psycopg://" + url[len("postgres://"):]
+    if url and url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
 class Config:
     """Base configuration with development defaults"""
 
@@ -15,8 +24,11 @@ class Config:
     SECRET_KEY = os.environ.get("SECRET_KEY", "edunexus-development-secret-change-before-deploy")
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "edunexus-development-jwt-change-before-deploy")
     MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/edunexus")
-    SQLALCHEMY_DATABASE_URI = os.environ.get("DATABASE_URL")
+
+    # Optional while existing application routes are still MongoDB-backed.
+    SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_recycle": 3600, "pool_pre_ping": True}
 
     # Environment detection
     ENV = os.environ.get("FLASK_ENV", "development")
@@ -80,7 +92,7 @@ class DevelopmentConfig(Config):
     # More lenient defaults for development (still require env vars)
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-change-in-production")
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "dev-jwt-secret-change-in-production")
-    MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/edunexus")
+    SQLALCHEMY_DATABASE_URI = _database_url()
 
     # Longer expiration for development convenience
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(hours=2)
@@ -107,7 +119,7 @@ class TestingConfig(Config):
     DEBUG = True
 
     # Use test database
-    MONGO_URI = os.environ.get("TEST_MONGO_URI", "mongodb://localhost:27017/edunexus_test")
+    SQLALCHEMY_DATABASE_URI = _database_url()
 
     # Disable rate limiting in tests
     RATELIMIT_ENABLED = False

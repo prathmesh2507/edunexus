@@ -209,4 +209,3 @@ def upload_system_background():
         "message": "System background updated successfully",
         "background_image": background_url
     }), 200
-

@@ -674,3 +674,143 @@ class AuditEvent(db.Model):
         Index("ix_audit_events_org_time", "organization_id", "occurred_at"),
         Index("ix_audit_events_actor_time", "actor_id", "occurred_at"),
     )
+
+
+class Session(db.Model):
+    __tablename__ = "sessions"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = db.Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    jti = db.Column(String(120), nullable=False, unique=True)
+    token_type = db.Column(String(24), nullable=False)
+    revoked = db.Column(Boolean, nullable=False, default=False)
+    expires_at = db.Column(DateTime(timezone=True), nullable=False)
+    created_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_sessions_user_active", "user_id", "revoked", "expires_at"),
+        Index("ix_sessions_jti", "jti"),
+    )
+
+
+class RefreshToken(db.Model):
+    __tablename__ = "refresh_tokens"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = db.Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash = db.Column(String(255), nullable=False, unique=True)
+    revoked = db.Column(Boolean, nullable=False, default=False)
+    expires_at = db.Column(DateTime(timezone=True), nullable=False)
+    created_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_refresh_tokens_user_active", "user_id", "revoked", "expires_at"),
+    )
+
+
+class PasswordResetToken(db.Model):
+    __tablename__ = "password_reset_tokens"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = db.Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    token_hash = db.Column(String(255), nullable=False, unique=True)
+    used = db.Column(Boolean, nullable=False, default=False)
+    expires_at = db.Column(DateTime(timezone=True), nullable=False)
+    created_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class Department(TimestampMixin, db.Model):
+    __tablename__ = "departments"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False
+    )
+    name = db.Column(String(160), nullable=False)
+    code = db.Column(String(80), nullable=False)
+    is_active = db.Column(Boolean, nullable=False, default=True)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "code", name="uq_departments_org_code"),
+        Index("ix_departments_org_active", "organization_id", "is_active"),
+    )
+
+
+class ProfileUpdateRequest(TimestampMixin, db.Model):
+    __tablename__ = "profile_update_requests"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    student_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    requested_changes = db.Column(JSON, nullable=False)
+    status = db.Column(String(24), nullable=False, default="pending")
+    reviewed_by_id = db.Column(Uuid(as_uuid=True))
+    review_notes = db.Column(Text)
+    reviewed_at = db.Column(DateTime(timezone=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "student_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="CASCADE",
+            name="fk_profile_requests_org_student",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "reviewed_by_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_profile_requests_org_reviewer",
+        ),
+        CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_profile_requests_status"),
+        Index("ix_profile_requests_org_status", "organization_id", "status"),
+    )
+
+
+class SystemSetting(TimestampMixin, db.Model):
+    __tablename__ = "system_settings"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    key = db.Column(String(120), nullable=False)
+    value = db.Column(JSON, nullable=False)
+    description = db.Column(Text)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "key", name="uq_system_settings_org_key"),
+        Index(
+            "uq_system_settings_global_key",
+            "key",
+            unique=True,
+            postgresql_where=text("organization_id IS NULL"),
+            sqlite_where=text("organization_id IS NULL"),
+        ),
+    )
+
+
+class BackupRecord(db.Model):
+    __tablename__ = "backup_records"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    backup_type = db.Column(String(40), nullable=False)
+    file_path = db.Column(String(500))
+    status = db.Column(String(24), nullable=False)
+    size_bytes = db.Column(Integer)
+    error_message = db.Column(Text)
+    created_by_id = db.Column(Uuid(as_uuid=True))
+    created_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "created_by_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_backup_records_org_creator",
+        ),
+        CheckConstraint("status IN ('started', 'completed', 'failed')", name="ck_backup_records_status"),
+        Index("ix_backup_records_org_created", "organization_id", "created_at"),
+    )
