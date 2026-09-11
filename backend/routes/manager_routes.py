@@ -1,15 +1,12 @@
-from flask import Blueprint, request, jsonify, send_file, current_app
+from flask import Blueprint, request, jsonify, send_file, current_app, g
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from bson import json_util
-<<<<<<< HEAD
-from extensions import bcrypt, mongo
-=======
-from extensions import mongo, bcrypt
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
+from extensions import bcrypt, db, mongo
+from models.relational import BackupRecord, SystemSetting
 from middleware.auth_middleware import role_required
 from datetime import datetime
 from bson import ObjectId
-import random, string, io, json
+import random, string, io, json, os
 from bson.errors import InvalidId
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -299,6 +296,26 @@ def analytics():
 @jwt_required()
 @role_required("Manager")
 def backup_data():
+    if current_app.config.get("DATABASE_BACKEND") == "postgres":
+        fmt = request.args.get("format", "dump").lower()
+        if fmt not in {"dump", "custom"}:
+            return jsonify(
+                {"error": "PostgreSQL database backups require format=dump"}
+            ), 400
+        try:
+            from services.postgres_backup import create_postgres_backup
+
+            backup = create_postgres_backup()
+            return send_file(
+                backup.file_path,
+                as_attachment=True,
+                download_name="edunexus-backup.dump",
+                mimetype="application/octet-stream",
+            )
+        except Exception:
+            current_app.logger.exception("PostgreSQL backup creation failed")
+            return jsonify({"error": "PostgreSQL backup creation failed"}), 500
+
     fmt = request.args.get("format", "json").lower()
     backup = generate_backup()
 
@@ -518,6 +535,64 @@ def backup_data():
         )
 
 
+@manager_bp.route("/backup/config", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def backup_config():
+    if current_app.config.get("DATABASE_BACKEND") == "postgres":
+        return jsonify(
+            {
+                "backend": "postgres",
+                "formats": ["dump"],
+                "restore_enabled": bool(
+                    current_app.config.get("DATABASE_RESTORE_URL")
+                ),
+            }
+        ), 200
+    return jsonify(
+        {
+            "backend": "mongodb",
+            "formats": ["json", "pdf", "xlsx", "docx"],
+            "restore_enabled": True,
+        }
+    ), 200
+
+
+@manager_bp.route("/backup/history", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def backup_history():
+    if current_app.config.get("DATABASE_BACKEND") != "postgres":
+        return jsonify({"error": "PostgreSQL backup history is unavailable"}), 501
+    records = (
+        BackupRecord.query.order_by(BackupRecord.created_at.desc())
+        .limit(100)
+        .all()
+    )
+    return jsonify(
+        {
+            "backups": [
+                {
+                    "id": str(record.id),
+                    "type": record.backup_type,
+                    "status": record.status,
+                    "file_name": (
+                        os.path.basename(record.file_path)
+                        if record.file_path
+                        else None
+                    ),
+                    "size_bytes": record.size_bytes,
+                    "error": record.error_message,
+                    "created_at": record.created_at.isoformat()
+                    if record.created_at
+                    else None,
+                }
+                for record in records
+            ]
+        }
+    ), 200
+
+
 # ------------------------------
 #  restore-backup
 # ------------------------------
@@ -525,7 +600,12 @@ def backup_data():
 @jwt_required()
 @role_required("Manager")
 def restore_backup():
-
+    postgres_mode = current_app.config.get("DATABASE_BACKEND") == "postgres"
+    if postgres_mode:
+        request.max_content_length = current_app.config.get(
+            "POSTGRES_RESTORE_MAX_BYTES",
+            1024 * 1024 * 1024,
+        )
     file = request.files.get("file")
     confirm_phrase = request.form.get("confirm_phrase")
 
@@ -534,6 +614,79 @@ def restore_backup():
 
     if not file:
         return jsonify({"error": "Backup file required"}), 400
+
+    if postgres_mode:
+        target_url = current_app.config.get("DATABASE_RESTORE_URL")
+        if not target_url:
+            return jsonify(
+                {
+                    "error": (
+                        "Restore is disabled until DATABASE_RESTORE_URL points to "
+                        "a separate staging database."
+                    )
+                }
+            ), 503
+        if not file.filename or not file.filename.lower().endswith(".dump"):
+            return jsonify(
+                {"error": "PostgreSQL restore requires a validated .dump backup"}
+            ), 400
+        if (
+            file.content_length
+            and file.content_length
+            > current_app.config.get("POSTGRES_RESTORE_MAX_BYTES", 1024 * 1024 * 1024)
+        ):
+            return jsonify({"error": "File too large"}), 400
+
+        import os
+        import tempfile
+
+        record = BackupRecord(
+            organization_id=getattr(g, "organization_id", None),
+            backup_type="postgresql-restore",
+            status="started",
+            created_by_id=getattr(g, "user_id", None),
+        )
+        db.session.add(record)
+        db.session.commit()
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                prefix="edunexus-restore-",
+                suffix=".dump",
+                dir=current_app.instance_path,
+                delete=False,
+            ) as temporary:
+                temporary_path = temporary.name
+                file.save(temporary)
+            record.file_path = "uploaded backup"
+            record.size_bytes = os.path.getsize(temporary_path)
+            from services.postgres_backup import restore_postgres_backup
+
+            restore_postgres_backup(temporary_path, target_url)
+            record.status = "completed"
+            db.session.commit()
+            return jsonify(
+                {
+                    "status": "ok",
+                    "message": "Backup restored to the configured staging database.",
+                }
+            ), 200
+        except ValueError as error:
+            db.session.rollback()
+            record.status = "failed"
+            record.error_message = str(error)[:2000]
+            db.session.commit()
+            return jsonify({"error": str(error)}), 400
+        except Exception:
+            db.session.rollback()
+            record.status = "failed"
+            record.error_message = "PostgreSQL staging restore failed"
+            db.session.commit()
+            current_app.logger.exception("PostgreSQL staging restore failed")
+            return jsonify({"error": "PostgreSQL staging restore failed"}), 500
+        finally:
+            if temporary_path and os.path.exists(temporary_path):
+                os.unlink(temporary_path)
 
     if not file.filename.endswith(".json"):
         return jsonify({"error": "Only JSON allowed"}), 400
@@ -617,6 +770,37 @@ def set_backup_schedule():
     app = current_app._get_current_object()
     if app.config.get("TESTING"):
         return jsonify({"error": "Backup scheduling is disabled in testing"}), 400
+    if app.config.get("DATABASE_BACKEND") == "postgres":
+        setting = SystemSetting.query.filter_by(
+            organization_id=None,
+            key="backup_schedule",
+        ).first()
+        settings_value = {
+            "enabled": True,
+            "frequency": frequency,
+            "time": time,
+        }
+        if setting is None:
+            setting = SystemSetting(
+                organization_id=None,
+                key="backup_schedule",
+                value=settings_value,
+                description="Automated PostgreSQL backup schedule",
+            )
+            db.session.add(setting)
+        else:
+            setting.value = settings_value
+        try:
+            schedule_backup(app, frequency, time, app.config["BACKUP_JOB"])
+            db.session.commit()
+        except (KeyError, ValueError):
+            db.session.rollback()
+            current_app.logger.exception(
+                "Unable to configure PostgreSQL backup schedule"
+            )
+            return jsonify({"error": "Unable to configure backup schedule"}), 500
+        return jsonify({"status": "ok"}), 200
+
     mongo.db.backup_settings.update_one(
         {"_id": "system"},
         {
@@ -652,6 +836,23 @@ def set_backup_schedule():
 @jwt_required()
 @role_required("Manager")
 def get_backup_schedule():
+    if current_app.config.get("DATABASE_BACKEND") == "postgres":
+        setting = SystemSetting.query.filter_by(
+            organization_id=None,
+            key="backup_schedule",
+        ).first()
+        if setting:
+            return jsonify({"settings": setting.value}), 200
+        return jsonify(
+            {
+                "settings": {
+                    "enabled": current_app.config.get("AUTO_BACKUP_ENABLED", False),
+                    "frequency": "daily",
+                    "time": "00:00",
+                }
+            }
+        ), 200
+
     settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
     if settings is None:
         enabled = current_app.config.get("AUTO_BACKUP_ENABLED", False)

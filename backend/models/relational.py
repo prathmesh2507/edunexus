@@ -674,7 +674,6 @@ class AuditEvent(db.Model):
         Index("ix_audit_events_org_time", "organization_id", "occurred_at"),
         Index("ix_audit_events_actor_time", "actor_id", "occurred_at"),
     )
-<<<<<<< HEAD
 
 
 class Session(db.Model):
@@ -815,5 +814,3 @@ class BackupRecord(db.Model):
         CheckConstraint("status IN ('started', 'completed', 'failed')", name="ck_backup_records_status"),
         Index("ix_backup_records_org_created", "organization_id", "created_at"),
     )
-=======
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2

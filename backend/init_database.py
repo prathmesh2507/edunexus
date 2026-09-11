@@ -275,6 +275,24 @@ if __name__ == "__main__":
     import sys
 
     load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
+    if "--postgres" in sys.argv:
+        try:
+            os.environ["DATABASE_BACKEND"] = "postgres"
+            from app import app
+
+            from database.initialization import initialize_postgres
+
+            initialize_postgres(app)
+            create_upload_directories()
+            print("PostgreSQL migrations and safe platform initialization completed.")
+            sys.exit(0)
+        except Exception as e:
+            print(f"\n✗ PostgreSQL initialization failed: {str(e)}")
+            import traceback
+
+            traceback.print_exc()
+            sys.exit(1)
+
     # Get MongoDB URI from environment or use default
     mongo_uri = os.environ.get("MONGO_URI", "mongodb://localhost:27017/edunexus")
 

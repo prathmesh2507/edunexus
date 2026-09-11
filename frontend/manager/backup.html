@@ -46,15 +46,16 @@
     <h3>Create Backup</h3>
     <p class="text-muted">
   PDF / Excel / Word exports are summaries.<br>
-  <strong>JSON contains full data and is required for restore.</strong>
+  <strong id="backupFormatHelp">JSON contains full data and is required for restore.</strong>
 </p>
 
 
     <div class="action-row">
-      <button class="btn-gold" onclick="downloadBackup('json')">JSON</button>
-      <button class="btn-gold" onclick="downloadBackup('pdf')">PDF</button>
-      <button class="btn-gold" onclick="downloadBackup('xlsx')">Excel</button>
-      <button class="btn-gold" onclick="downloadBackup('docx')">Word</button>
+      <button class="btn-gold mongo-backup-format" onclick="downloadBackup('json')">JSON</button>
+      <button class="btn-gold mongo-backup-format" onclick="downloadBackup('pdf')">PDF</button>
+      <button class="btn-gold mongo-backup-format" onclick="downloadBackup('xlsx')">Excel</button>
+      <button class="btn-gold mongo-backup-format" onclick="downloadBackup('docx')">Word</button>
+      <button class="btn-gold" id="postgresBackupButton" onclick="downloadBackup('dump')" hidden>PostgreSQL dump</button>
     </div>
   </section>
 
@@ -63,7 +64,7 @@
     <h3>Restore System</h3>
     <p class="danger-text">
       This will permanently overwrite existing data.
-      <strong>Only JSON backups are supported.</strong>
+      <strong id="restoreFormatHelp">Only JSON backups are supported.</strong>
     </p>
 
     <div class="restore-row">

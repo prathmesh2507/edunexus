@@ -113,6 +113,27 @@ async function loadSchedule() {
     return;
   }
 
+  async function loadBackupMode() {
+    const res = await authFetch("/manager/backup/config");
+    if (!res || !res.ok) return;
+    const config = await res.json();
+    if (config.backend !== "postgres") return;
+
+    document.querySelectorAll(".mongo-backup-format").forEach((button) => {
+      button.hidden = true;
+    });
+    document.getElementById("postgresBackupButton").hidden = false;
+    document.getElementById("backupFormatHelp").textContent =
+      "PostgreSQL dump is the restorable full-database backup.";
+    document.getElementById("restoreFormatHelp").textContent =
+      config.restore_enabled
+        ? "Restores only to the separately configured staging database."
+        : "Restore is disabled until a separate staging database is configured.";
+    restoreEnabled = Boolean(config.restore_enabled);
+    confirmBtn.disabled = !restoreEnabled;
+    document.getElementById("restoreFile").accept = ".dump";
+  }
+
   document.getElementById("backupFrequency").value = data.settings.frequency;
   document.getElementById("backupTime").value = data.settings.time;
   document.getElementById("nextBackupRun").textContent =
@@ -125,6 +146,7 @@ async function loadSchedule() {
 const modal = document.getElementById("restoreModal");
 const confirmInput = document.getElementById("restoreConfirmInput");
 const confirmBtn = document.getElementById("confirmRestoreBtn");
+let restoreEnabled = true;
 
 function openRestoreModal() {
   modal.classList.add("active");
@@ -137,7 +159,8 @@ function closeRestoreModal() {
 }
 
 confirmInput.addEventListener("input", () => {
-  confirmBtn.disabled = confirmInput.value !== "RESTORE_EDUNEXUS";
+  confirmBtn.disabled =
+    !restoreEnabled || confirmInput.value !== "RESTORE_EDUNEXUS";
 });
 
 confirmBtn.addEventListener("click", async () => {
@@ -145,7 +168,7 @@ confirmBtn.addEventListener("click", async () => {
   const confirmValue = confirmInput.value.trim();
 
   if (!fileInput.files.length) {
-    safeToast("Select a JSON backup file", "error");
+    safeToast("Select a backup file", "error");
     return;
   }
 
@@ -184,6 +207,7 @@ confirmBtn.addEventListener("click", async () => {
 document.addEventListener("DOMContentLoaded", async () => {
   try {
     await loadProfile();
+    await loadBackupMode();
     await loadSchedule();
   } catch (err) {
     console.warn("Init skipped:", err);

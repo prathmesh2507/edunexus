@@ -1,22 +1,59 @@
 # Database Setup Guide
 
-## Current database status
+## Migration status
 
-The existing application routes and `init_database.py` still use MongoDB.
-SQLAlchemy models for the PostgreSQL migration are being added in stages;
-setting `DATABASE_URL` alone does not move application data or route traffic to
-PostgreSQL. Do not remove the MongoDB service or its data until the route
-migration and validation are complete.
+MongoDB remains the default and production fallback. Set
+`DATABASE_BACKEND=postgres` only for isolated migration testing; this
+selectively enables relational authentication, system settings, manager backup
+operations, and PostgreSQL backup scheduling. **The manager, admin, teacher,
+student, and librarian business APIs are still MongoDB-backed.** Do not route
+production traffic to PostgreSQL or remove MongoDB until those APIs and their
+data have been migrated and verified against a real PostgreSQL server.
 
-The MongoDB setup instructions below remain the supported way to run the
-application during that transition.
+The repository scan found 15 Python files that still have MongoDB references
+(14 were expected in the original migration request):
 
-## PostgreSQL schema foundation
+| File | Current MongoDB behavior | Required relational replacement and response/dependency |
+|---|---|---|
+| `app.py` | Mongo connection and scheduled backup settings/data | SQLAlchemy startup and persisted backup settings; keep existing app factory and JSON/static responses |
+| `database/connection.py` | Exposes a `PyMongo` connection initializer | Replace callers with the shared SQLAlchemy `db` extension; no API response |
+| `extensions.py` | Creates the shared PyMongo extension | Retain only during fallback; SQLAlchemy/Migrate are already registered alongside it |
+| `init_database.py` | Creates collections/indexes and optional Mongo sample data | `--postgres` verifies PostgreSQL, runs Alembic and idempotent platform seeds; legacy default remains MongoDB |
+| `middleware/auth_middleware.py` | Checks Mongo sessions and JWT role claims | Relational active-session/user lookup when PostgreSQL auth is explicitly enabled; preserves 401/403 contract and Mongo fallback |
+| `models/manager_models.py` | Department/year-semester document queries and admin assignment | `Department`, `OrganizationalUnit`, `AcademicPeriod`, and `User` SQL operations; preserve manager JSON responses |
+| `models/user_model.py` | Reads/writes Mongo user documents | `User` SQLAlchemy CRUD; preserve user serialization and existing auth response fields |
+| `utils/helper.py` | Mongo `ObjectId` validity/conversion helpers (alongside generic utilities) | UUID-aware serialization/validation where callers move to SQL; utility response shapes stay unchanged |
+| `routes/auth_routes.py` | Mongo user, session, and refresh-token queries | PostgreSQL opt-in now covers register/login/profile/password/logout/refresh; JSON token/user response contract retained |
+| `routes/manager_routes.py` | Department/admin/users, dashboards/reports, logs, backups, restore, schedule | SQL mappings include organization/academic/user/audit and backup/settings models; JSON, download, and report responses must remain stable |
+| `routes/admin_routes.py` | Courses, assignments, students/teachers, requests, messages, reports | `Course`, `Enrollment`, `TeacherAssignment`, `User`, `ProfileUpdateRequest`, `DirectMessage`, `Assessment`/`Mark`, `AuditEvent`; retain current JSON/file responses |
+| `routes/teacher_routes.py` | Attendance, marks, courses, resources, announcements, messages, analytics | `AttendanceRecord`, `Assessment`, `Mark`, `TeacherAssignment`, `LearningResource`, `Announcement`, `DirectMessage`; preserve JSON, file download, and report contracts |
+| `routes/student_routes.py` | Profile, enrollment, attendance, marks, requests, messaging, resources, reports | `User`, `Enrollment`, `AttendanceRecord`, `Mark`, `ProfileUpdateRequest`, `DirectMessage`, `LearningResource`, `Announcement`; preserve JSON/file responses |
+| `routes/librarian_routes.py` | Books, loans/issues, fines, search, dashboard/reports | `LibraryBook`, `LibraryLoan`, `LibraryFine`, `User`; preserve JSON/report responses and transactional inventory counts |
+| `routes/settings_routes.py` | Branding reads/writes and Mongo logs | PostgreSQL opt-in now stores branding in `SystemSetting` and writes `AuditEvent`; preserves settings JSON responses and existing file upload URLs |
 
-The relational domain models are in `models/relational.py`. When
-`DATABASE_URL` is set, Flask initializes SQLAlchemy and exposes Flask-Migrate's
-`db` commands. Configure a PostgreSQL URL in `backend\.env`, then, from the
-`backend` directory, apply the checked-in initial migration with:
+These are real runtime dependencies, not historical migration scripts or
+documentation. The migration is incomplete; the inventory does not imply
+those route groups have been converted.
+
+## PostgreSQL setup and opt-in
+
+The relational domain models are in `models/relational.py`. Configure an
+isolated development database URL and explicitly opt in from PowerShell:
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://user:password@localhost:5432/edunexus_dev"
+$env:DATABASE_BACKEND = "postgres"
+```
+
+From `backend`, initialize without deleting or recreating existing tables:
+
+```powershell
+python init_database.py --postgres
+```
+
+That command checks PostgreSQL connectivity, applies Alembic revisions, and
+adds only missing system roles, permissions, and the starter plan. To run
+migrations directly:
 
 ```powershell
 flask --app app db upgrade
@@ -30,7 +67,24 @@ flask --app app db migrate -m "Describe the schema change"
 flask --app app db upgrade
 ```
 
-The current migration foundation does not import MongoDB records.
+`DATABASE_URL` alone does not change application routing. The checked-in
+migrations create schema only; they do not import MongoDB records. A real
+PostgreSQL server is required for acceptance testing. SQLite tests are unit
+tests only and must not be reported as PostgreSQL integration results.
+
+PostgreSQL backups require `pg_dump` and `pg_restore` on `PATH` (or
+`POSTGRES_TOOLS_DIRECTORY`). Successful backups are custom-format dumps whose
+generated files are validated with `pg_restore --list` before being recorded
+as completed. Configure `POSTGRES_BACKUP_DIRECTORY` to change the default
+`backend/instance/backups` location. To test restoration, configure
+`DATABASE_RESTORE_URL` to a separate staging database; the restore endpoint
+refuses the active application database and requires an `.dump` upload plus
+the existing confirmation phrase. Never point it at production.
+
+The existing manager backup UI discovers the configured backend. PostgreSQL
+offers the restorable dump format; the MongoDB fallback retains JSON/PDF/Excel/
+Word exports. `GET /manager/backup/history` returns the latest 100 PostgreSQL
+backup/restore records.
 
 ## Prerequisites
 - MongoDB installed and running (version 4.4 or higher)

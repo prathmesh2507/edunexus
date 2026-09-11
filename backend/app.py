@@ -4,7 +4,7 @@ from datetime import datetime
 
 from flask import Flask
 from flask_cors import CORS
-<<<<<<< HEAD
+from sqlalchemy import inspect, select, text
 from config import get_config
 from extensions import db, migrate, mongo, bcrypt, jwt, limiter
 from utils.backup_scheduler import schedule_backup
@@ -12,6 +12,12 @@ from utils.backup_scheduler import schedule_backup
 
 def auto_backup_job(app):
     with app.app_context():
+        if app.config.get("DATABASE_BACKEND") == "postgres":
+            from services.postgres_backup import create_postgres_backup
+
+            create_postgres_backup()
+            return
+
         from routes.manager_routes import generate_backup
 
         mongo.db.backups.insert_one(
@@ -22,23 +28,6 @@ def auto_backup_job(app):
         )
 
 
-=======
-from routes.manager_routes import generate_backup
-from config import get_config
-from extensions import db, migrate, mongo, bcrypt, jwt, limiter
-from utils.backup_scheduler import scheduler, schedule_backup
-import os
-
-def auto_backup_job(app):
-    with app.app_context():
-        backup = generate_backup()
-        mongo.db.backups.insert_one({
-            "created_at": datetime.utcnow(),
-            "data": backup,
-        })
-
-
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
 def create_app(test_config=None):
     app = Flask(
         __name__,
@@ -50,10 +39,15 @@ def create_app(test_config=None):
     app.config.from_object(get_config())
     if test_config:
         app.config.update(test_config)
-<<<<<<< HEAD
-=======
-    app.config["BACKUP_JOB"] = auto_backup_job
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
+    if app.config.get("DATABASE_BACKEND") not in {"mongodb", "postgres"}:
+        raise RuntimeError("DATABASE_BACKEND must be either 'mongodb' or 'postgres'.")
+    if (
+        app.config.get("DATABASE_BACKEND") == "postgres"
+        and not app.config.get("SQLALCHEMY_DATABASE_URI")
+    ):
+        raise RuntimeError(
+            "DATABASE_BACKEND=postgres requires DATABASE_URL or TEST_DATABASE_URL."
+        )
 
     CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=False)
 
@@ -65,14 +59,23 @@ def create_app(test_config=None):
     if app.config.get("SQLALCHEMY_DATABASE_URI"):
         db.init_app(app)
         migrate.init_app(app, db)
-<<<<<<< HEAD
-=======
-        from models import relational  # noqa: F401
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
 
     # Import models to register them with SQLAlchemy
     if app.config.get("SQLALCHEMY_DATABASE_URI"):
         from models import relational  # noqa: F401
+
+    if (
+        app.config.get("DATABASE_BACKEND") == "postgres"
+        and not app.config.get("TESTING")
+    ):
+        with app.app_context():
+            if db.engine.dialect.name != "postgresql":
+                raise RuntimeError(
+                    "DATABASE_BACKEND=postgres requires a PostgreSQL database URL; "
+                    "SQLite is not an integration-test substitute."
+                )
+            with db.engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
 
     # Register blueprints
     from routes.auth_routes import auth_bp
@@ -91,11 +94,11 @@ def create_app(test_config=None):
     app.register_blueprint(settings_bp, url_prefix="/settings")
     app.register_blueprint(librarian_bp, url_prefix="/librarian")
 
-<<<<<<< HEAD
     app.config["BACKUP_JOB"] = auto_backup_job
-=======
->>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
-    if not app.config.get("TESTING"):
+    if (
+        not app.config.get("TESTING")
+        and app.config.get("DATABASE_BACKEND") != "postgres"
+    ):
         settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
         if settings and settings.get("enabled"):
             schedule_backup(
@@ -106,6 +109,32 @@ def create_app(test_config=None):
             )
         elif app.config.get("AUTO_BACKUP_ENABLED"):
             schedule_backup(app, "daily", "00:00", auto_backup_job)
+    elif (
+        not app.config.get("TESTING")
+        and app.config.get("DATABASE_BACKEND") == "postgres"
+    ):
+        if app.config.get("AUTO_BACKUP_ENABLED"):
+            schedule_backup(app, "daily", "00:00", auto_backup_job)
+        else:
+            from models.relational import SystemSetting
+
+            with app.app_context():
+                if db.engine.dialect.name == "postgresql" and inspect(
+                    db.engine
+                ).has_table("system_settings"):
+                    setting = db.session.scalars(
+                        select(SystemSetting).where(
+                            SystemSetting.organization_id.is_(None),
+                            SystemSetting.key == "backup_schedule",
+                        )
+                    ).first()
+                    if setting and setting.value.get("enabled"):
+                        schedule_backup(
+                            app,
+                            setting.value.get("frequency", "daily"),
+                            setting.value.get("time", "00:00"),
+                            auto_backup_job,
+                        )
 
     # Frontend route
     @app.route("/")

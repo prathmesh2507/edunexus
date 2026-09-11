@@ -1,4 +1,4 @@
-"""Add authentication and institutional models
+﻿"""Add authentication and institutional models
 
 Revision ID: 274308a72f14
 Revises: 70a1bc13da84

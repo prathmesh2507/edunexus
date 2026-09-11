@@ -1,8 +1,9 @@
 # routes/settings_routes.py
 
-from flask import Blueprint, jsonify
+from flask import Blueprint, jsonify, g
 from datetime import datetime
-from extensions import mongo
+from extensions import db, mongo
+from models.relational import AuditEvent, SystemSetting
 from flask import request
 from flask_jwt_extended import jwt_required, get_jwt_identity ,get_jwt
 from middleware.auth_middleware import role_required
@@ -25,6 +26,42 @@ DEFAULT_SETTINGS = {
     "updated_at": datetime.utcnow()
 }
 
+
+def _postgres_enabled():
+    return current_app.config.get("DATABASE_BACKEND") == "postgres"
+
+
+def _postgres_setting(key, value):
+    setting = SystemSetting.query.filter_by(
+        organization_id=None,
+        key=key,
+    ).first()
+    if setting is None:
+        setting = SystemSetting(
+            organization_id=None,
+            key=key,
+            value=value,
+        )
+        db.session.add(setting)
+    else:
+        setting.value = value
+    return setting
+
+
+def _postgres_audit(action, key):
+    db.session.add(
+        AuditEvent(
+            organization_id=getattr(g, "organization_id", None),
+            actor_id=getattr(g, "user_id", None),
+            action=action,
+            outcome="success",
+            resource_type="system_setting",
+            resource_id=key,
+            event_details={},
+        )
+    )
+
+
 # -----------------------------
 # GET SYSTEM SETTINGS (PUBLIC)
 # -----------------------------
@@ -34,6 +71,42 @@ def get_system_settings():
     Returns system-wide branding settings.
     Auto-creates the document if missing.
     """
+
+    if _postgres_enabled():
+        try:
+            values = {}
+            setting_rows = []
+            for key, default in (
+                ("system_name", DEFAULT_SETTINGS["system_name"]),
+                ("system_logo", DEFAULT_SETTINGS["system_logo"]),
+                ("background_image", DEFAULT_SETTINGS["background_image"]),
+            ):
+                setting = SystemSetting.query.filter_by(
+                    organization_id=None,
+                    key=key,
+                ).first()
+                if setting is None:
+                    setting = _postgres_setting(key, default)
+                values[key] = setting.value
+                setting_rows.append(setting)
+            db.session.commit()
+            updated_at = max(
+                (setting.updated_at for setting in setting_rows if setting.updated_at),
+                default=None,
+            )
+            return jsonify(
+                {
+                    "status": "ok",
+                    "settings": {
+                        **values,
+                        "updated_at": updated_at,
+                    },
+                }
+            ), 200
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Unable to load PostgreSQL system settings")
+            return jsonify({"error": "Unable to load system settings"}), 503
 
     settings = mongo.db.system_settings.find_one({"_id": "system"})
 
@@ -66,6 +139,23 @@ def update_system_name():
 
     if not new_name or len(new_name) < 2:
         return jsonify({"error": "Valid system_name is required"}), 400
+
+    if _postgres_enabled():
+        try:
+            _postgres_setting("system_name", new_name)
+            _postgres_audit("Updated system name", "system_name")
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Unable to update PostgreSQL system name")
+            return jsonify({"error": "Unable to update system name"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "System name updated successfully",
+                "system_name": new_name,
+            }
+        ), 200
 
     mongo.db.system_settings.update_one(
         {"_id": "system"},
@@ -138,6 +228,23 @@ def upload_system_logo():
     logo_url = "/assets/images/logo.png"
 
     # Update DB
+    if _postgres_enabled():
+        try:
+            _postgres_setting("system_logo", logo_url)
+            _postgres_audit("Updated system logo", "system_logo")
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Unable to update PostgreSQL system logo")
+            return jsonify({"error": "Unable to update system logo"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "System logo updated successfully",
+                "system_logo": logo_url,
+            }
+        ), 200
+
     mongo.db.system_settings.update_one(
         {"_id": "system"},
         {"$set": {
@@ -188,6 +295,25 @@ def upload_system_background():
     background_url = "/assets/images/campus.jpg"
 
     # Update DB
+    if _postgres_enabled():
+        try:
+            _postgres_setting("background_image", background_url)
+            _postgres_audit("Updated system background image", "background_image")
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception(
+                "Unable to update PostgreSQL background image setting"
+            )
+            return jsonify({"error": "Unable to update background image"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "System background updated successfully",
+                "background_image": background_url,
+            }
+        ), 200
+
     mongo.db.system_settings.update_one(
         {"_id": "system"},
         {"$set": {
