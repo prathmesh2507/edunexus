@@ -259,7 +259,7 @@ def create_upload_directories():
 
     for dir_path in upload_dirs:
         os.makedirs(dir_path, exist_ok=True)
-        print(f"✓ Created directory: {dir_path}")
+        print(f"Created directory: {dir_path}")
 
     # Create .gitkeep files
     for dir_path in upload_dirs:
@@ -287,7 +287,7 @@ if __name__ == "__main__":
             print("PostgreSQL migrations and safe platform initialization completed.")
             sys.exit(0)
         except Exception as e:
-            print(f"\n✗ PostgreSQL initialization failed: {str(e)}")
+            print(f"\nPostgreSQL initialization failed: {str(e)}")
             import traceback
 
             traceback.print_exc()

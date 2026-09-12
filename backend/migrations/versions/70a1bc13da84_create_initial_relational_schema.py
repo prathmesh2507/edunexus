@@ -89,6 +89,7 @@ def upgrade():
     sa.CheckConstraint('total_copies >= 0', name='ck_library_books_total_copies'),
     sa.ForeignKeyConstraint(['organization_id'], ['organizations.id'], ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('organization_id', 'id', name='uq_library_books_org_id'),
     sa.UniqueConstraint('organization_id', 'book_code', name='uq_library_books_code')
     )
     with op.batch_alter_table('library_books', schema=None) as batch_op:
@@ -247,7 +248,8 @@ def upgrade():
     sa.ForeignKeyConstraint(['organization_id', 'book_id'], ['library_books.organization_id', 'library_books.id'], name='fk_library_loans_org_book', ondelete='RESTRICT'),
     sa.ForeignKeyConstraint(['organization_id', 'issued_by_id'], ['users.organization_id', 'users.id'], name='fk_library_loans_org_issuer', ondelete='RESTRICT'),
     sa.ForeignKeyConstraint(['organization_id', 'student_id'], ['users.organization_id', 'users.id'], name='fk_library_loans_org_student', ondelete='RESTRICT'),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('organization_id', 'id', name='uq_library_loans_org_id')
     )
     with op.batch_alter_table('library_loans', schema=None) as batch_op:
         batch_op.create_index('ix_library_loans_org_student_status', ['organization_id', 'student_id', 'status'], unique=False)
@@ -326,6 +328,7 @@ def upgrade():
     sa.ForeignKeyConstraint(['organization_id', 'course_id'], ['courses.organization_id', 'courses.id'], name='fk_assessments_org_course', ondelete='CASCADE'),
     sa.ForeignKeyConstraint(['organization_id', 'created_by_id'], ['users.organization_id', 'users.id'], name='fk_assessments_org_creator', ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('organization_id', 'id', name='uq_assessments_org_id'),
     sa.UniqueConstraint('organization_id', 'course_id', 'name', name='uq_assessments_course_name')
     )
     op.create_table('attendance_records',

@@ -4,36 +4,56 @@
 
 MongoDB remains the default and production fallback. Set
 `DATABASE_BACKEND=postgres` only for isolated migration testing; this
-selectively enables relational authentication, system settings, manager backup
-operations, and PostgreSQL backup scheduling. **The manager, admin, teacher,
-student, and librarian business APIs are still MongoDB-backed.** Do not route
-production traffic to PostgreSQL or remove MongoDB until those APIs and their
-data have been migrated and verified against a real PostgreSQL server.
+enables relational authentication, initialization, settings, PostgreSQL backup
+operations, and the migrated manager, admin, teacher, student, and librarian
+workflows listed below. Manager reports/restore and some manager operations,
+admin reports, the teacher dashboard's legacy pending-request count, and
+MongoDB data import remain incomplete. Student profile, enrollment, attendance, marks,
+requests, messaging, resources, reports, and profile-picture updates now have
+PostgreSQL paths. Librarian catalog, checkout/return, fines, dashboard, and
+reports now have PostgreSQL paths. Do not route production traffic to
+PostgreSQL or remove MongoDB until all APIs and existing data have been
+migrated and verified against a real PostgreSQL server.
 
-The repository scan found 15 Python files that still have MongoDB references
+The repository scan found 20 Python files that still have MongoDB references
 (14 were expected in the original migration request):
 
 | File | Current MongoDB behavior | Required relational replacement and response/dependency |
 |---|---|---|
 | `app.py` | Mongo connection and scheduled backup settings/data | SQLAlchemy startup and persisted backup settings; keep existing app factory and JSON/static responses |
+| `config.py` | MongoDB is still the default backend and is required by production configuration | Keep the explicit Mongo fallback until migration acceptance; update startup requirements only after all production routes are relational |
+| `settings/settings.py` | Exposes the MongoDB URI for legacy configuration | Retain only for the Mongo fallback; PostgreSQL settings must use the shared SQLAlchemy configuration |
 | `database/connection.py` | Exposes a `PyMongo` connection initializer | Replace callers with the shared SQLAlchemy `db` extension; no API response |
 | `extensions.py` | Creates the shared PyMongo extension | Retain only during fallback; SQLAlchemy/Migrate are already registered alongside it |
 | `init_database.py` | Creates collections/indexes and optional Mongo sample data | `--postgres` verifies PostgreSQL, runs Alembic and idempotent platform seeds; legacy default remains MongoDB |
 | `middleware/auth_middleware.py` | Checks Mongo sessions and JWT role claims | Relational active-session/user lookup when PostgreSQL auth is explicitly enabled; preserves 401/403 contract and Mongo fallback |
 | `models/manager_models.py` | Department/year-semester document queries and admin assignment | `Department`, `OrganizationalUnit`, `AcademicPeriod`, and `User` SQL operations; preserve manager JSON responses |
+| `models/department_model.py` | Department statistics, hierarchy, deletion safety, search, active lists, and status updates | `OrganizationalUnit`, `AcademicPeriod`, `Course`, and tenant-scoped `User` queries; preserve statistics/hierarchy structures |
+| `models/library_model.py` | Mongo-only book statistics/search, issue history, eligibility, popular/overdue reports used by the fallback | Replace with SQLAlchemy helpers if shared outside Mongo routes; migrated librarian endpoints currently use tenant-scoped `LibraryBook`, `LibraryLoan`, `LibraryFine`, and `User` queries |
+| `models/attendance_model.py` | Contains a Mongo-specific date-range filter helper; the other validation/summary helpers are database-agnostic | Replace the query-filter helper with SQLAlchemy date predicates at migrated call sites; preserve generic validation and attendance summary behavior |
 | `models/user_model.py` | Reads/writes Mongo user documents | `User` SQLAlchemy CRUD; preserve user serialization and existing auth response fields |
 | `utils/helper.py` | Mongo `ObjectId` validity/conversion helpers (alongside generic utilities) | UUID-aware serialization/validation where callers move to SQL; utility response shapes stay unchanged |
 | `routes/auth_routes.py` | Mongo user, session, and refresh-token queries | PostgreSQL opt-in now covers register/login/profile/password/logout/refresh; JSON token/user response contract retained |
-| `routes/manager_routes.py` | Department/admin/users, dashboards/reports, logs, backups, restore, schedule | SQL mappings include organization/academic/user/audit and backup/settings models; JSON, download, and report responses must remain stable |
-| `routes/admin_routes.py` | Courses, assignments, students/teachers, requests, messages, reports | `Course`, `Enrollment`, `TeacherAssignment`, `User`, `ProfileUpdateRequest`, `DirectMessage`, `Assessment`/`Mark`, `AuditEvent`; retain current JSON/file responses |
-| `routes/teacher_routes.py` | Attendance, marks, courses, resources, announcements, messages, analytics | `AttendanceRecord`, `Assessment`, `Mark`, `TeacherAssignment`, `LearningResource`, `Announcement`, `DirectMessage`; preserve JSON, file download, and report contracts |
-| `routes/student_routes.py` | Profile, enrollment, attendance, marks, requests, messaging, resources, reports | `User`, `Enrollment`, `AttendanceRecord`, `Mark`, `ProfileUpdateRequest`, `DirectMessage`, `LearningResource`, `Announcement`; preserve JSON/file responses |
-| `routes/librarian_routes.py` | Books, loans/issues, fines, search, dashboard/reports | `LibraryBook`, `LibraryLoan`, `LibraryFine`, `User`; preserve JSON/report responses and transactional inventory counts |
+| `routes/manager_routes.py` | Several PostgreSQL branches now cover department and academic-period CRUD, admin management/assignment, scoped user/dashboard/analytics/log endpoints, backup history/configuration, and schedules; remaining reports, backup exports, and restore paths still need migration and testing | `OrganizationalUnit`, `AcademicPeriod`, `User`, `AuditEvent`, `BackupRecord`, and settings; preserve JSON, download, and report responses |
+| `routes/admin_routes.py` | PostgreSQL branches cover department dashboard, academic periods, course CRUD/list, teacher assignment/create/list/update/status/password, student create/list/update/status/password/deactivation, profile-request approval/rejection, and admin messaging. Remaining reports and promotion workflows still need migration/testing. | `Course`, `AcademicPeriod`, `OrganizationalUnit`, `TeacherAssignment`, `Enrollment`, `User`, `ProfileUpdateRequest`, `DirectMessage`, and `AuditEvent`; preserve current JSON/file responses |
+| `routes/teacher_routes.py` | PostgreSQL branches cover dashboard, attendance and marks CRUD/history including bulk upload, course/student listings, announcements, messaging, performance, analytics, PDF export, and resource upload/list/download/delete. The legacy teacher-owned pending-request count has no matching relational model. | `AttendanceRecord`, `Assessment`, `Mark`, `TeacherAssignment`, `Enrollment`, `Course`, `Announcement`, `DirectMessage`, and `LearningResource`; preserve JSON, file download, and report contracts |
+| `routes/student_routes.py` | PostgreSQL branches cover profile, enrollment, attendance, marks, profile update requests, messaging, resources, announcements, reports, analytics, and profile-picture updates. | `User`, `Enrollment`, `AttendanceRecord`, `Mark`, `ProfileUpdateRequest`, `DirectMessage`, `LearningResource`, and `Announcement`; preserve JSON/file responses |
+| `routes/librarian_routes.py` | PostgreSQL branches cover books, loans/issues, fines, search, student lookup, dashboard, analytics, and reports. Catalog/payment metadata is stored in relational JSON fields. | `LibraryBook`, `LibraryLoan`, `LibraryFine`, and tenant-scoped `User`; preserve JSON/report responses and transactional inventory counts |
 | `routes/settings_routes.py` | Branding reads/writes and Mongo logs | PostgreSQL opt-in now stores branding in `SystemSetting` and writes `AuditEvent`; preserves settings JSON responses and existing file upload URLs |
 
 These are real runtime dependencies, not historical migration scripts or
 documentation. The migration is incomplete; the inventory does not imply
 those route groups have been converted.
+
+The latest live PostgreSQL verification applied migrations through
+`c2f71d9a4e10`; `flask db check` reported no model drift. The relational unit
+suite passed 20 tests. Seven live PostgreSQL integration tests ran: six passed
+and the isolated restore test was skipped because the configured PostgreSQL
+role does not have `CREATEDB`. Authentication and manager, admin, teacher,
+student, librarian, and backup workflows are covered. Restore into a separate
+staging database, migration of existing MongoDB data, and the remaining
+endpoints listed above are still unverified; do not treat PostgreSQL migration
+acceptance or production cutover as complete.
 
 ## PostgreSQL setup and opt-in
 

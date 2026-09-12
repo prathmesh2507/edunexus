@@ -112,6 +112,12 @@ class User(TimestampMixin, db.Model):
         UniqueConstraint("organization_id", "id", name="uq_users_org_id"),
         UniqueConstraint("organization_id", "email", name="uq_users_org_email"),
         UniqueConstraint("organization_id", "public_id", name="uq_users_org_public_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "department_id"],
+            ["organizational_units.organization_id", "organizational_units.id"],
+            ondelete="RESTRICT",
+            name="fk_users_org_department",
+        ),
         Index(
             "uq_users_platform_email",
             "email",
@@ -236,14 +242,22 @@ class AcademicPeriod(TimestampMixin, db.Model):
     organization_id = db.Column(
         Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False
     )
+    department_id = db.Column(Uuid(as_uuid=True))
     name = db.Column(String(120), nullable=False)
     period_type = db.Column(String(40), nullable=False)
+    configuration = db.Column(JSON, nullable=False, default=dict)
     starts_on = db.Column(Date)
     ends_on = db.Column(Date)
     status = db.Column(String(24), nullable=False, default="planned")
 
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_academic_periods_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "department_id"],
+            ["organizational_units.organization_id", "organizational_units.id"],
+            ondelete="RESTRICT",
+            name="fk_academic_periods_org_department",
+        ),
         UniqueConstraint("organization_id", "period_type", "name", name="uq_academic_periods_name"),
         CheckConstraint(
             "status IN ('planned', 'active', 'completed', 'archived')",
@@ -413,6 +427,7 @@ class Assessment(TimestampMixin, db.Model):
             name="fk_assessments_org_creator",
         ),
         CheckConstraint("total_marks > 0", name="ck_assessments_total_marks"),
+        UniqueConstraint("organization_id", "id", name="uq_assessments_org_id"),
         UniqueConstraint("organization_id", "course_id", "name", name="uq_assessments_course_name"),
     )
 
@@ -549,8 +564,10 @@ class LibraryBook(TimestampMixin, db.Model):
     total_copies = db.Column(Integer, nullable=False, default=1)
     available_copies = db.Column(Integer, nullable=False, default=1)
     is_active = db.Column(Boolean, nullable=False, default=True)
+    details = db.Column(JSON, nullable=False, default=dict)
 
     __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_library_books_org_id"),
         UniqueConstraint("organization_id", "book_code", name="uq_library_books_code"),
         CheckConstraint("total_copies >= 0", name="ck_library_books_total_copies"),
         CheckConstraint("available_copies >= 0 AND available_copies <= total_copies", name="ck_library_books_available"),
@@ -572,6 +589,7 @@ class LibraryLoan(TimestampMixin, db.Model):
     status = db.Column(String(24), nullable=False, default="issued")
 
     __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_library_loans_org_id"),
         ForeignKeyConstraint(
             ["organization_id", "book_id"],
             ["library_books.organization_id", "library_books.id"],
@@ -606,6 +624,7 @@ class LibraryFine(TimestampMixin, db.Model):
     status = db.Column(String(24), nullable=False, default="unpaid")
     paid_at = db.Column(DateTime(timezone=True))
     payment_reference = db.Column(String(160))
+    details = db.Column(JSON, nullable=False, default=dict)
 
     __table_args__ = (
         ForeignKeyConstraint(

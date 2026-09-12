@@ -1,8 +1,17 @@
 from flask import Blueprint, request, jsonify, send_file, current_app, g
 from flask_jwt_extended import get_jwt_identity, jwt_required
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from bson import json_util
 from extensions import bcrypt, db, mongo
-from models.relational import BackupRecord, SystemSetting
+from models.relational import (
+    AcademicPeriod,
+    AuditEvent,
+    BackupRecord,
+    OrganizationalUnit,
+    SystemSetting,
+    User,
+)
 from middleware.auth_middleware import role_required
 from datetime import datetime
 from bson import ObjectId
@@ -16,6 +25,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
 from reportlab.lib import colors
 from utils.backup_scheduler import schedule_backup
+from services.auth_service import revoke_user_sessions
 
 
 manager_bp = Blueprint("manager_bp", __name__)
@@ -28,6 +38,42 @@ def generate_department_key(name):
     prefix = "".join([word[0].upper() for word in name.split()[:2]])
     random_digits = "".join(random.choices(string.digits, k=6))
     return f"DEPT-{prefix}-{random_digits}"
+
+
+def _postgres_enabled():
+    return current_app.config.get("DATABASE_BACKEND") == "postgres"
+
+
+def _department_query(department_key):
+    return OrganizationalUnit.query.filter_by(
+        organization_id=getattr(g, "organization_id", None),
+        unit_type="department",
+        code=department_key,
+    )
+
+
+def _audit_manager_action(action, resource_type, resource_id=None, details=None):
+    db.session.add(
+        AuditEvent(
+            organization_id=getattr(g, "organization_id", None),
+            actor_id=getattr(g, "user_id", None),
+            action=action,
+            outcome="success",
+            resource_type=resource_type,
+            resource_id=str(resource_id) if resource_id is not None else None,
+            event_details=details or {},
+        )
+    )
+
+
+def _serialize_department(department):
+    settings = department.settings or {}
+    return {
+        "name": department.name,
+        "description": settings.get("description", ""),
+        "department_key": department.code,
+        "created_at": department.created_at,
+    }
 
 
 def generate_backup():
@@ -49,12 +95,63 @@ def generate_backup():
 @jwt_required()
 @role_required("Manager")
 def create_department():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     name = data.get("name")
     description = data.get("description", "")
 
     if not name or not isinstance(name, str):
         return jsonify({"msg": "Department name is required and must be a string"}), 422
+    name = name.strip()
+    if not name:
+        return jsonify({"msg": "Department name is required and must be a string"}), 422
+
+    if _postgres_enabled():
+        organization_id = getattr(g, "organization_id", None)
+        if not organization_id:
+            return jsonify({"error": "Manager account has no organization"}), 403
+        if OrganizationalUnit.query.filter(
+            OrganizationalUnit.organization_id == organization_id,
+            OrganizationalUnit.unit_type == "department",
+            func.lower(OrganizationalUnit.name) == name.lower(),
+        ).first():
+            return jsonify({"msg": "Department already exists"}), 400
+        department_key = generate_department_key(name)
+        department = OrganizationalUnit(
+            organization_id=organization_id,
+            unit_type="department",
+            name=name,
+            code=department_key,
+            settings={
+                "description": (
+                    description.strip() if isinstance(description, str) else ""
+                )
+            },
+            is_active=True,
+        )
+        try:
+            db.session.add(department)
+            db.session.flush()
+            _audit_manager_action(
+                "department.created",
+                "organizational_unit",
+                department.id,
+                {"department_key": department_key},
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"msg": "Department already exists"}), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL department creation failed")
+            return jsonify({"error": "Department creation failed"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "msg": "Department created successfully",
+                "department_key": department_key,
+            }
+        ), 201
 
     existing = mongo.db.departments.find_one({"name": name})
     if existing:
@@ -97,6 +194,19 @@ def create_department():
 @jwt_required()
 @role_required("Manager")
 def get_departments():
+    if _postgres_enabled():
+        departments = (
+            OrganizationalUnit.query.filter_by(
+                organization_id=getattr(g, "organization_id", None),
+                unit_type="department",
+                is_active=True,
+            )
+            .order_by(OrganizationalUnit.name)
+            .all()
+        )
+        return jsonify(
+            {"departments": [_serialize_department(item) for item in departments]}
+        ), 200
     departments = list(mongo.db.departments.find({}, {"_id": 0}))
     return jsonify({"departments": departments}), 200
 
@@ -108,12 +218,43 @@ def get_departments():
 @jwt_required()
 @role_required("Manager")
 def assign_admin():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     admin_id = data.get("admin_id")
     department_key = data.get("department_key")
 
     if not admin_id or not department_key:
         return jsonify({"msg": "admin_id and department_key are required"}), 422
+    if _postgres_enabled():
+        organization_id = getattr(g, "organization_id", None)
+        admin = User.query.filter_by(
+            organization_id=organization_id,
+            public_id=str(admin_id),
+            role="Admin",
+        ).first()
+        if not admin:
+            return jsonify({"msg": "Invalid admin_id or not an Admin"}), 404
+        department = _department_query(department_key).first()
+        if not department:
+            return jsonify({"msg": "Invalid department_key"}), 404
+        admin.department_id = department.id
+        try:
+            _audit_manager_action(
+                "admin.department_assigned",
+                "user",
+                admin.id,
+                {"department_key": department_key},
+            )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin assignment failed")
+            return jsonify({"error": "Admin assignment failed"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "msg": f"Admin {admin_id} assigned to {department.name}",
+            }
+        ), 200
 
     admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
@@ -160,7 +301,7 @@ def assign_admin():
 @jwt_required()
 @role_required("Manager")
 def create_year_sem():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     department_key = data.get("department_key")
     name = data.get("name")
     type_ = data.get("type", "year")
@@ -169,6 +310,57 @@ def create_year_sem():
 
     if not department_key or not name:
         return jsonify({"msg": "department_key and name are required"}), 422
+    if type_ not in {"year", "sem"}:
+        return jsonify({"msg": "type must be year or sem"}), 422
+
+    if _postgres_enabled():
+        department = _department_query(department_key).first()
+        if not department:
+            return jsonify({"msg": "Invalid department_key"}), 404
+        if not isinstance(name, str) or not name.strip():
+            return jsonify({"msg": "A valid year/semester name is required"}), 422
+        period = AcademicPeriod(
+            organization_id=department.organization_id,
+            department_id=department.id,
+            name=name.strip(),
+            period_type=type_,
+            configuration={
+                "start_month": start_month,
+                "end_month": end_month,
+            },
+            status="planned",
+        )
+        try:
+            db.session.add(period)
+            db.session.flush()
+            _audit_manager_action(
+                f"academic_period.{type_}_created",
+                "academic_period",
+                period.id,
+                {"department_key": department_key},
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"error": "Year/Semester already exists"}), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL academic period creation failed")
+            return jsonify({"error": "Year/Semester creation failed"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "msg": f'{type_.capitalize()} "{period.name}" created under {department.name}',
+                "data": {
+                    "_id": str(period.id),
+                    "department_key": department_key,
+                    "name": period.name,
+                    "type": type_,
+                    **period.configuration,
+                    "created_at": period.created_at,
+                },
+            }
+        ), 201
 
     department = mongo.db.departments.find_one({"department_key": department_key})
     if not department:
@@ -226,6 +418,35 @@ def view_users():
     if role not in valid_roles:
         return jsonify({"msg": "Invalid role specified"}), 422
 
+    if _postgres_enabled():
+        users = (
+            User.query.filter_by(
+                organization_id=getattr(g, "organization_id", None),
+                role=role,
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+        return jsonify(
+            {
+                "count": len(users),
+                "users": [
+                    {
+                        "user_id": user.public_id or str(user.id),
+                        "full_name": user.full_name,
+                        "email": user.email,
+                        "username": user.username,
+                        "role": user.role,
+                        "is_active": user.is_active,
+                        "department_id": (
+                            str(user.department_id) if user.department_id else None
+                        ),
+                    }
+                    for user in users
+                ],
+            }
+        ), 200
+
     users = list(mongo.db.users.find({"role": role}, {"_id": 0, "password": 0}))
     return jsonify({"count": len(users), "users": users}), 200
 
@@ -237,6 +458,25 @@ def view_users():
 @jwt_required()
 @role_required("Manager")
 def manager_dashboard():
+    if _postgres_enabled():
+        organization_id = getattr(g, "organization_id", None)
+        if not organization_id:
+            return jsonify({"error": "Manager account has no organization"}), 403
+        users = User.query.filter_by(organization_id=organization_id)
+        stats = {
+            "total_departments": OrganizationalUnit.query.filter_by(
+                organization_id=organization_id,
+                unit_type="department",
+                is_active=True,
+            ).count(),
+            "total_users": users.count(),
+            "admins": users.filter_by(role="Admin").count(),
+            "teachers": users.filter_by(role="Teacher").count(),
+            "students": users.filter_by(role="Student").count(),
+            "librarians": users.filter_by(role="Librarian").count(),
+        }
+        return jsonify({"status": "ok", "stats": stats}), 200
+
     total_departments = mongo.db.departments.count_documents({})
     total_users = mongo.db.users.count_documents({})
     total_admins = mongo.db.users.count_documents({"role": "Admin"})
@@ -263,6 +503,31 @@ def manager_dashboard():
 @jwt_required()
 @role_required("Manager")
 def view_logs():
+    if _postgres_enabled():
+        events = (
+            AuditEvent.query.filter_by(
+                organization_id=getattr(g, "organization_id", None)
+            )
+            .order_by(AuditEvent.occurred_at.desc())
+            .limit(25)
+            .all()
+        )
+        return jsonify(
+            {
+                "logs": [
+                    {
+                        "action": event.action,
+                        "by": str(event.actor_id) if event.actor_id else None,
+                        "timestamp": event.occurred_at,
+                        "outcome": event.outcome,
+                        "resource_type": event.resource_type,
+                        "resource_id": event.resource_id,
+                        "details": event.event_details or {},
+                    }
+                    for event in events
+                ]
+            }
+        ), 200
     logs = list(mongo.db.logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(25))
     return jsonify({"logs": logs}), 200
 
@@ -274,6 +539,30 @@ def view_logs():
 @jwt_required()
 @role_required("Manager")
 def analytics():
+    if _postgres_enabled():
+        users = (
+            User.query.filter_by(
+                organization_id=getattr(g, "organization_id", None),
+                is_active=True,
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+        return jsonify(
+            {
+                "active_count": len(users),
+                "timestamp": datetime.utcnow(),
+                "users": [
+                    {
+                        "user_id": user.public_id or str(user.id),
+                        "role": user.role,
+                        "email": user.email,
+                    }
+                    for user in users
+                ],
+            }
+        ), 200
+
     active_users = list(
         mongo.db.users.find({}, {"_id": 0, "user_id": 1, "role": 1, "email": 1})
     )
@@ -868,6 +1157,24 @@ def get_backup_schedule():
 @jwt_required()
 @role_required("Manager")
 def manager_profile():
+    if _postgres_enabled():
+        user = db.session.get(User, getattr(g, "user_id", None))
+        if not user:
+            return jsonify({"error": "User not found"}), 404
+        return jsonify(
+            {
+                "user": {
+                    "user_id": user.public_id or str(user.id),
+                    "full_name": user.full_name,
+                    "email": user.email,
+                    "role": user.role,
+                    "is_active": user.is_active,
+                    "organization_id": (
+                        str(user.organization_id) if user.organization_id else None
+                    ),
+                }
+            }
+        ), 200
     user_id = get_jwt_identity()
     user = mongo.db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
     if not user:
@@ -880,6 +1187,20 @@ def manager_profile():
 @role_required("Manager")
 def role_distribution():
     roles = ["Admin", "Manager", "Teacher", "Student", "Librarian"]
+    if _postgres_enabled():
+        users = User.query.filter_by(
+            organization_id=getattr(g, "organization_id", None)
+        )
+        return jsonify(
+            {
+                "status": "ok",
+                "roles": {
+                    role.lower(): users.filter_by(role=role).count()
+                    for role in roles
+                },
+            }
+        ), 200
+
     result = {}
 
     for r in roles:
@@ -892,6 +1213,27 @@ def role_distribution():
 @jwt_required()
 @role_required("Manager")
 def student_distribution():
+    if _postgres_enabled():
+        organization_id = getattr(g, "organization_id", None)
+        departments = (
+            OrganizationalUnit.query.filter_by(
+                organization_id=organization_id,
+                unit_type="department",
+                is_active=True,
+            )
+            .order_by(OrganizationalUnit.name)
+            .all()
+        )
+        output = {
+            department.name: User.query.filter_by(
+                organization_id=organization_id,
+                role="Student",
+                department_id=department.id,
+            ).count()
+            for department in departments
+        }
+        return jsonify({"status": "ok", "distribution": output}), 200
+
     departments = mongo.db.departments.find(
         {}, {"_id": 0, "name": 1, "department_key": 1}
     )
@@ -913,11 +1255,42 @@ def student_distribution():
 @jwt_required()
 @role_required("Manager")
 def delete_department():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     department_key = data.get("department_key")
 
     if not department_key:
         return jsonify({"msg": "department_key is required"}), 422
+    if _postgres_enabled():
+        department = _department_query(department_key).first()
+        if not department:
+            return jsonify({"msg": "Department not found"}), 404
+        periods = AcademicPeriod.query.filter_by(
+            organization_id=department.organization_id,
+            department_id=department.id,
+        ).all()
+        try:
+            for period in periods:
+                db.session.delete(period)
+            db.session.delete(department)
+            _audit_manager_action(
+                "department.deleted",
+                "organizational_unit",
+                department.id,
+                {"department_key": department_key},
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify(
+                {"error": "Department is in use and cannot be deleted"}
+            ), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL department deletion failed")
+            return jsonify({"error": "Department deletion failed"}), 500
+        return jsonify(
+            {"status": "ok", "msg": "Department deleted successfully"}
+        ), 200
 
     # Check department exists
     department = mongo.db.departments.find_one({"department_key": department_key})
@@ -948,6 +1321,35 @@ def delete_department():
 def get_years_sems(department_key):
     if not department_key:
         return jsonify({"error": "Department key is required"}), 400
+    if _postgres_enabled():
+        department = _department_query(department_key).first()
+        if not department:
+            return jsonify({"error": "Department not found"}), 404
+        periods = (
+            AcademicPeriod.query.filter_by(
+                organization_id=department.organization_id,
+                department_id=department.id,
+            )
+            .order_by(AcademicPeriod.name)
+            .all()
+        )
+        return jsonify(
+            {
+                "department_key": department.code,
+                "department_name": department.name,
+                "years": [
+                    {
+                        "_id": str(period.id),
+                        "department_key": department.code,
+                        "name": period.name,
+                        "type": period.period_type,
+                        **(period.configuration or {}),
+                        "created_at": period.created_at,
+                    }
+                    for period in periods
+                ],
+            }
+        ), 200
 
     dept = mongo.db.departments.find_one(
         {"department_key": department_key}, {"_id": 0, "name": 1, "department_key": 1}
@@ -987,6 +1389,55 @@ def update_year_sem():
     if not doc_id or doc_type not in ["year", "sem"]:
         return jsonify({"error": "Valid 'id' and 'type' are required"}), 400
 
+    if _postgres_enabled():
+        from uuid import UUID
+
+        try:
+            period_id = UUID(str(doc_id))
+        except ValueError:
+            return jsonify({"error": "Invalid Year/Sem ID format"}), 400
+        period = AcademicPeriod.query.filter_by(
+            id=period_id,
+            organization_id=getattr(g, "organization_id", None),
+            period_type=doc_type,
+        ).first()
+        if not period:
+            return jsonify({"error": "Year/Sem not found"}), 404
+        updated_fields = {}
+        if "name" in data:
+            name = data["name"]
+            if not isinstance(name, str) or not name.strip():
+                return jsonify({"error": "A valid name is required"}), 422
+            period.name = name.strip()
+            updated_fields["name"] = period.name
+        if doc_type == "year":
+            configuration = dict(period.configuration or {})
+            for key in ("start_month", "end_month"):
+                if key in data:
+                    configuration[key] = data[key]
+                    updated_fields[key] = data[key]
+            period.configuration = configuration
+        if not updated_fields:
+            return jsonify({"error": "No valid fields to update"}), 400
+        try:
+            _audit_manager_action(
+                "academic_period.updated",
+                "academic_period",
+                period.id,
+                {"updated_fields": list(updated_fields)},
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"error": "Year/Semester name already exists"}), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL academic period update failed")
+            return jsonify({"error": "Year/Semester update failed"}), 500
+        return jsonify(
+            {"message": "Updated successfully", "updated_fields": updated_fields}
+        ), 200
+
     try:
         object_id = ObjectId(doc_id)
     except InvalidId:
@@ -1021,12 +1472,44 @@ def update_year_sem():
 @jwt_required()
 @role_required("Manager")
 def delete_year_sem():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     doc_id = data.get("id")
     doc_type = data.get("type")  # "year" or "sem"
 
     if not doc_id or doc_type not in ["year", "sem"]:
         return jsonify({"error": "Valid id and type required"}), 400
+    if _postgres_enabled():
+        from uuid import UUID
+
+        try:
+            period_id = UUID(str(doc_id))
+        except ValueError:
+            return jsonify({"error": "Invalid Year/Sem ID format"}), 400
+        period = AcademicPeriod.query.filter_by(
+            id=period_id,
+            organization_id=getattr(g, "organization_id", None),
+            period_type=doc_type,
+        ).first()
+        if not period:
+            return jsonify({"error": "Document not found"}), 404
+        try:
+            db.session.delete(period)
+            _audit_manager_action(
+                "academic_period.deleted",
+                "academic_period",
+                period.id,
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify(
+                {"error": "Academic period is in use and cannot be deleted"}
+            ), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL academic period deletion failed")
+            return jsonify({"error": "Academic period deletion failed"}), 500
+        return jsonify({"message": "Deleted successfully"}), 200
 
     try:
         result = mongo.db.years_sems.delete_one({"_id": ObjectId(doc_id)})
@@ -1047,7 +1530,7 @@ def delete_year_sem():
 @jwt_required()
 @role_required("Manager")
 def update_department():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
 
     department_key = data.get("department_key")
     name = data.get("name")
@@ -1055,6 +1538,40 @@ def update_department():
 
     if not department_key or not name:
         return jsonify({"msg": "department_key and name are required"}), 422
+    if _postgres_enabled():
+        department = _department_query(department_key).first()
+        if not department:
+            return jsonify({"msg": "Department not found"}), 404
+        if not isinstance(name, str) or not name.strip():
+            return jsonify({"msg": "A valid department name is required"}), 422
+        duplicate = OrganizationalUnit.query.filter(
+            OrganizationalUnit.organization_id == department.organization_id,
+            OrganizationalUnit.unit_type == "department",
+            OrganizationalUnit.id != department.id,
+            func.lower(OrganizationalUnit.name) == name.strip().lower(),
+        ).first()
+        if duplicate:
+            return jsonify({"error": "Department already exists"}), 409
+        settings = dict(department.settings or {})
+        settings["description"] = (
+            description.strip() if isinstance(description, str) else ""
+        )
+        department.name = name.strip()
+        department.settings = settings
+        try:
+            _audit_manager_action(
+                "department.updated",
+                "organizational_unit",
+                department.id,
+            )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL department update failed")
+            return jsonify({"error": "Department update failed"}), 500
+        return jsonify(
+            {"status": "ok", "msg": "Department updated successfully"}
+        ), 200
 
     department = mongo.db.departments.find_one({"department_key": department_key})
 
@@ -1085,6 +1602,48 @@ def update_department():
 @jwt_required()
 @role_required("Manager")
 def get_admins():
+    if _postgres_enabled():
+        admins = (
+            User.query.filter_by(
+                organization_id=getattr(g, "organization_id", None),
+                role="Admin",
+            )
+            .order_by(User.full_name)
+            .all()
+        )
+        departments = {
+            department.id: department
+            for department in OrganizationalUnit.query.filter_by(
+                organization_id=getattr(g, "organization_id", None),
+                unit_type="department",
+            ).all()
+        }
+        return jsonify(
+            {
+                "status": "ok",
+                "admins": [
+                    {
+                        "id": admin.public_id or str(admin.id),
+                        "name": admin.full_name,
+                        "email": admin.email,
+                        "role": admin.role,
+                        "is_active": admin.is_active,
+                        "department_key": (
+                            departments[admin.department_id].code
+                            if admin.department_id in departments
+                            else None
+                        ),
+                        "department_name": (
+                            departments[admin.department_id].name
+                            if admin.department_id in departments
+                            else None
+                        ),
+                    }
+                    for admin in admins
+                ],
+            }
+        ), 200
+
     # 1️⃣ Fetch all Admin users
     admins = list(
         mongo.db.users.find(
@@ -1164,6 +1723,58 @@ def create_admin():
 
     if not password or len(password) < 6:
         return jsonify({"error": "Password must be at least 6 characters"}), 422
+    if _postgres_enabled():
+        organization_id = getattr(g, "organization_id", None)
+        if not organization_id:
+            return jsonify({"error": "Manager account has no organization"}), 403
+        if User.query.filter_by(
+            organization_id=organization_id,
+            email=email,
+        ).first():
+            return jsonify({"error": "Email already exists"}), 409
+        user_id = "ADM" + "".join(random.choices(string.digits, k=6))
+        while User.query.filter_by(
+            organization_id=organization_id,
+            public_id=user_id,
+        ).first():
+            user_id = "ADM" + "".join(random.choices(string.digits, k=6))
+        hashed = bcrypt.generate_password_hash(password)
+        if isinstance(hashed, bytes):
+            hashed = hashed.decode("utf-8")
+        admin = User(
+            organization_id=organization_id,
+            public_id=user_id,
+            full_name=full_name,
+            email=email,
+            password_hash=hashed,
+            role="Admin",
+            is_active=True,
+        )
+        try:
+            db.session.add(admin)
+            db.session.flush()
+            _audit_manager_action("user.admin_created", "user", admin.id)
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"error": "Email already exists"}), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin creation failed")
+            return jsonify({"error": "Admin creation failed"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "Admin created successfully",
+                "admin": {
+                    "id": user_id,
+                    "full_name": full_name,
+                    "email": email,
+                    "role": "Admin",
+                    "is_active": True,
+                },
+            }
+        ), 201
 
     # Email uniqueness
     if mongo.db.users.find_one({"email": email}):
@@ -1172,8 +1783,6 @@ def create_admin():
     # -----------------------------
     # Generate Admin ID (user_id)
     # -----------------------------
-    import random, string
-
     while True:
         user_id = "ADM" + "".join(random.choices(string.digits, k=6))
         if not mongo.db.users.find_one({"user_id": user_id}):
@@ -1239,6 +1848,33 @@ def remove_admin_assignment():
     admin_id = data.get("admin_id")
     if not admin_id:
         return jsonify({"error": "admin_id is required"}), 422
+    if _postgres_enabled():
+        admin = User.query.filter_by(
+            organization_id=getattr(g, "organization_id", None),
+            public_id=str(admin_id),
+            role="Admin",
+        ).first()
+        if not admin:
+            return jsonify({"error": "Invalid admin_id"}), 404
+        if admin.department_id is None:
+            return jsonify(
+                {"status": "ok", "message": "Admin was not assigned to any department"}
+            ), 200
+        admin.department_id = None
+        try:
+            _audit_manager_action(
+                "admin.department_assignment_removed",
+                "user",
+                admin.id,
+            )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin assignment removal failed")
+            return jsonify({"error": "Admin assignment removal failed"}), 500
+        return jsonify(
+            {"status": "ok", "message": "Admin assignment removed successfully"}
+        ), 200
 
     # Check admin exists
     admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
@@ -1286,6 +1922,53 @@ def update_admin():
 
     if not admin_id:
         return jsonify({"error": "admin_id is required"}), 422
+    if _postgres_enabled():
+        admin = User.query.filter_by(
+            organization_id=getattr(g, "organization_id", None),
+            public_id=str(admin_id),
+            role="Admin",
+        ).first()
+        if not admin:
+            return jsonify({"error": "Admin not found"}), 404
+        updated_fields = {}
+        if full_name:
+            if not isinstance(full_name, str) or not full_name.strip():
+                return jsonify({"error": "Full name must be valid"}), 422
+            admin.full_name = full_name.strip()
+            updated_fields["full_name"] = admin.full_name
+        if email:
+            if not isinstance(email, str) or "@" not in email:
+                return jsonify({"error": "Email must be valid"}), 422
+            email = email.strip().lower()
+            existing = User.query.filter(
+                User.organization_id == admin.organization_id,
+                User.email == email,
+                User.id != admin.id,
+            ).first()
+            if existing:
+                return jsonify({"error": "Email already in use"}), 409
+            admin.email = email
+            updated_fields["email"] = email
+        if not updated_fields:
+            return jsonify({"error": "No valid fields to update"}), 400
+        try:
+            _audit_manager_action(
+                "user.admin_updated",
+                "user",
+                admin.id,
+                {"updated_fields": list(updated_fields)},
+            )
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            return jsonify({"error": "Email already in use"}), 409
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin update failed")
+            return jsonify({"error": "Admin update failed"}), 500
+        return jsonify(
+            {"status": "ok", "message": "Admin updated successfully"}
+        ), 200
 
     admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
@@ -1338,6 +2021,35 @@ def toggle_admin_status():
 
     if admin_id is None or active is None:
         return jsonify({"error": "admin_id and active status required"}), 422
+    if _postgres_enabled():
+        admin = User.query.filter_by(
+            organization_id=getattr(g, "organization_id", None),
+            public_id=str(admin_id),
+            role="Admin",
+        ).first()
+        if not admin:
+            return jsonify({"error": "Admin not found"}), 404
+        admin.is_active = bool(active)
+        try:
+            _audit_manager_action(
+                "user.admin_status_changed",
+                "user",
+                admin.id,
+                {"is_active": admin.is_active},
+            )
+            if not admin.is_active:
+                revoke_user_sessions(admin.id)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin status update failed")
+            return jsonify({"error": "Admin status update failed"}), 500
+        return jsonify(
+            {
+                "status": "ok",
+                "message": f"Admin {'enabled' if admin.is_active else 'disabled'} successfully",
+            }
+        ), 200
 
     admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
     if not admin:
@@ -1371,12 +2083,35 @@ def toggle_admin_status():
 @jwt_required()
 @role_required("Manager")
 def change_admin_password():
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     admin_id = data.get("admin_id")
     password = data.get("password")
 
     if not admin_id or not password:
         return jsonify({"error": "Invalid data"}), 400
+    if _postgres_enabled():
+        if len(password) < 8:
+            return jsonify({"error": "Password must be at least 8 characters"}), 422
+        admin = User.query.filter_by(
+            organization_id=getattr(g, "organization_id", None),
+            public_id=str(admin_id),
+            role="Admin",
+        ).first()
+        if not admin:
+            return jsonify({"error": "Admin not found"}), 404
+        hashed = bcrypt.generate_password_hash(password)
+        admin.password_hash = (
+            hashed.decode("utf-8") if isinstance(hashed, bytes) else hashed
+        )
+        try:
+            revoke_user_sessions(admin.id)
+            _audit_manager_action("user.admin_password_changed", "user", admin.id)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("PostgreSQL admin password change failed")
+            return jsonify({"error": "Admin password change failed"}), 500
+        return jsonify({"status": "ok"}), 200
 
     hashed = bcrypt.generate_password_hash(password).decode("utf-8")
 

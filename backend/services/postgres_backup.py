@@ -17,12 +17,31 @@ from models.relational import BackupRecord
 
 def _tool(name):
     configured_directory = current_app.config.get("POSTGRES_TOOLS_DIRECTORY")
-    executable = os.path.join(configured_directory, name) if configured_directory else None
+    executable_name = f"{name}.exe" if os.name == "nt" else name
+    executable = (
+        os.path.join(configured_directory, executable_name)
+        if configured_directory
+        else None
+    )
     if executable and os.path.isfile(executable):
         return executable
-    resolved = shutil.which(name)
+    resolved = shutil.which(executable_name)
     if resolved:
         return resolved
+    if os.name == "nt":
+        install_root = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        postgres_root = install_root / "PostgreSQL"
+        if postgres_root.is_dir():
+            candidates = sorted(
+                postgres_root.glob(f"*/bin/{executable_name}"),
+                key=lambda path: tuple(
+                    int(part) for part in path.parent.parent.name.split(".")
+                ),
+                reverse=True,
+            )
+            for candidate in candidates:
+                if candidate.is_file():
+                    return str(candidate)
     raise RuntimeError(
         f"{name} was not found. Install PostgreSQL client tools and add them to PATH "
         "or set POSTGRES_TOOLS_DIRECTORY."
