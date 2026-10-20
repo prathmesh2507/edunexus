@@ -1,31 +1,26 @@
 # Flask application factory.
 
-from datetime import datetime
-
 from flask import Flask
 from flask_cors import CORS
 from sqlalchemy import inspect, select, text
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+from sqlalchemy.engine import make_url
 from config import get_config
-from extensions import db, migrate, mongo, bcrypt, jwt, limiter
+from extensions import db, migrate, bcrypt, jwt, limiter
 from utils.backup_scheduler import schedule_backup
 
 
 def auto_backup_job(app):
     with app.app_context():
-        if app.config.get("DATABASE_BACKEND") == "postgres":
-            from services.postgres_backup import create_postgres_backup
-
-            create_postgres_backup()
-            return
-
-        from routes.manager_routes import generate_backup
-
-        mongo.db.backups.insert_one(
-            {
-                "created_at": datetime.utcnow(),
-                "data": generate_backup(),
-            }
+        from services.postgres_backup import (
+            apply_backup_retention,
+            create_file_backup,
+            create_postgres_backup,
         )
+
+        create_postgres_backup()
+        create_file_backup()
+        apply_backup_retention()
 
 
 def create_app(test_config=None):
@@ -39,25 +34,35 @@ def create_app(test_config=None):
     app.config.from_object(get_config())
     if test_config:
         app.config.update(test_config)
-    if app.config.get("DATABASE_BACKEND") not in {"mongodb", "postgres"}:
-        raise RuntimeError("DATABASE_BACKEND must be either 'mongodb' or 'postgres'.")
-    if (
-        app.config.get("DATABASE_BACKEND") == "postgres"
-        and not app.config.get("SQLALCHEMY_DATABASE_URI")
-    ):
-        raise RuntimeError(
-            "DATABASE_BACKEND=postgres requires DATABASE_URL or TEST_DATABASE_URL."
-        )
+    database_backend = app.config.get("DATABASE_BACKEND")
+    if database_backend != "postgres":
+        raise RuntimeError("The institutional application requires PostgreSQL.")
+    database_uri = app.config.get("SQLALCHEMY_DATABASE_URI")
+    testing = bool(app.config.get("TESTING"))
+    if database_backend == "postgres":
+        if not database_uri:
+            raise RuntimeError(
+                "DATABASE_BACKEND=postgres requires an explicit DATABASE_URL."
+            )
+        try:
+            database_driver = make_url(database_uri).get_backend_name()
+        except (ArgumentError, TypeError):
+            raise RuntimeError("DATABASE_URL is not a valid SQLAlchemy URL.") from None
+        if database_driver != "postgresql" and not (
+            testing and database_driver == "sqlite"
+        ):
+            raise RuntimeError(
+                "DATABASE_BACKEND=postgres requires a PostgreSQL DATABASE_URL."
+            )
 
     CORS(app, origins=app.config["CORS_ORIGINS"], supports_credentials=False)
 
     # Init extensions
-    mongo.init_app(app)
     bcrypt.init_app(app)
     jwt.init_app(app)
     limiter.init_app(app)
-    if app.config.get("SQLALCHEMY_DATABASE_URI"):
-        if str(app.config["SQLALCHEMY_DATABASE_URI"]).startswith("sqlite"):
+    if database_backend == "postgres":
+        if database_driver == "sqlite":
             app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
                 "pool_pre_ping": True,
             }
@@ -83,35 +88,27 @@ def create_app(test_config=None):
 
     @app.get("/health/ready")
     def readiness():
-        if app.config.get("DATABASE_BACKEND") == "postgres":
-            try:
-                with db.engine.connect() as connection:
-                    connection.execute(text("SELECT 1"))
-                return {"status": "ready", "database": "postgresql"}, 200
-            except Exception:
-                return {"status": "not-ready", "database": "postgresql"}, 503
         try:
-            mongo.db.command("ping")
-            return {"status": "ready", "database": "mongodb"}, 200
+            with db.engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return {"status": "ready", "database": "postgresql"}, 200
         except Exception:
-            return {"status": "not-ready", "database": "mongodb"}, 503
+            return {"status": "not-ready", "database": "postgresql"}, 503
 
     # Import models to register them with SQLAlchemy
     if app.config.get("SQLALCHEMY_DATABASE_URI"):
         from models import relational  # noqa: F401
 
-    if (
-        app.config.get("DATABASE_BACKEND") == "postgres"
-        and not app.config.get("TESTING")
-    ):
+    if database_backend == "postgres" and not testing:
         with app.app_context():
-            if db.engine.dialect.name != "postgresql":
+            try:
+                with db.engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+            except SQLAlchemyError as exc:
                 raise RuntimeError(
-                    "DATABASE_BACKEND=postgres requires a PostgreSQL database URL; "
-                    "SQLite is not an integration-test substitute."
-                )
-            with db.engine.connect() as connection:
-                connection.execute(text("SELECT 1"))
+                    "Unable to connect using the configured PostgreSQL DATABASE_URL "
+                    f"({type(exc).__name__})."
+                ) from None
 
     # Register blueprints
     from routes.auth_routes import auth_bp
@@ -122,7 +119,6 @@ def create_app(test_config=None):
     from routes.settings_routes import settings_bp
     from routes.librarian_routes import librarian_bp
     from routes.setup_routes import setup_bp
-    from routes.platform_routes import platform_bp
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(manager_bp, url_prefix="/manager")
@@ -132,27 +128,9 @@ def create_app(test_config=None):
     app.register_blueprint(settings_bp, url_prefix="/settings")
     app.register_blueprint(librarian_bp, url_prefix="/librarian")
     app.register_blueprint(setup_bp, url_prefix="/setup")
-    app.register_blueprint(platform_bp, url_prefix="/platform")
 
     app.config["BACKUP_JOB"] = auto_backup_job
-    if (
-        not app.config.get("TESTING")
-        and app.config.get("DATABASE_BACKEND") != "postgres"
-    ):
-        settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
-        if settings and settings.get("enabled"):
-            schedule_backup(
-                app,
-                settings.get("frequency", "daily"),
-                settings.get("time", "00:00"),
-                auto_backup_job,
-            )
-        elif app.config.get("AUTO_BACKUP_ENABLED"):
-            schedule_backup(app, "daily", "00:00", auto_backup_job)
-    elif (
-        not app.config.get("TESTING")
-        and app.config.get("DATABASE_BACKEND") == "postgres"
-    ):
+    if not app.config.get("TESTING"):
         if app.config.get("AUTO_BACKUP_ENABLED"):
             schedule_backup(app, "daily", "00:00", auto_backup_job)
         else:

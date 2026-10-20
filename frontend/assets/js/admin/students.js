@@ -137,19 +137,12 @@ class StudentsManager {
         const full_name = document.getElementById("studentName").value.trim();
         const email = document.getElementById("studentEmail").value.trim();
         const year_sem_id = document.getElementById("studentYear").value;
-        const passwordInput = document
-          .getElementById("studentPassword")
-          .value.trim();
 
         const payload = {
           full_name,
           email,
           year_sem_id,
         };
-
-        if (passwordInput) {
-          payload.password = passwordInput;
-        }
 
         try {
           const res = await authFetch(`${API}/admin/create-student`, {
@@ -158,9 +151,14 @@ class StudentsManager {
           });
 
           const data = await res.json();
-          if (!res.ok) throw new Error(data.msg);
+          if (!res.ok && !data.account_created) throw new Error(data.msg);
 
-          showToast("Student created", "success");
+          showToast(
+            data.activation_email_sent
+              ? "Student created; activation email sent."
+              : "Student created, but activation email delivery failed.",
+            data.activation_email_sent ? "success" : "error",
+          );
           closeModal("addStudentModal");
           e.target.reset();
           await this.loadStudents();

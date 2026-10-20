@@ -177,14 +177,11 @@ class TeachersManager {
         const full_name = document.getElementById("teacherName").value.trim();
         const email = document.getElementById("teacherEmail").value.trim();
 
-        const password = document
-          .getElementById("teacherPassword")
-          .value.trim();
         const max_load = parseInt(
           document.getElementById("teacherMaxLoad").value,
         );
 
-        if (!full_name || !email || !password) {
+        if (!full_name || !email) {
           showToast("Fill all fields", "error");
           return;
         }
@@ -196,21 +193,22 @@ class TeachersManager {
             body: JSON.stringify({
               full_name,
               email,
-              password,
               max_load,
               department_key,
             }),
           });
 
-          if (!res.ok) {
-            const data = await res.json();
+          const data = await res.json();
+          if (!res.ok && !data.account_created) {
             showToast(data.msg || "Failed to create teacher", "error");
             return;
           }
-
-          const data = await res.json();
-
-          showToast("Teacher created", "success");
+          showToast(
+            data.activation_email_sent
+              ? "Teacher created; activation email sent."
+              : "Teacher created, but activation email delivery failed.",
+            data.activation_email_sent ? "success" : "error",
+          );
           closeModal("addTeacherModal");
 
           await this.loadTeachers();

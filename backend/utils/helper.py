@@ -195,28 +195,6 @@ def filter_none_values(data: Dict[str, Any]) -> Dict[str, Any]:
     return {k: v for k, v in data.items() if v is not None}
 
 
-def convert_objectid_to_str(data: Any) -> Any:
-    """
-    Convert MongoDB ObjectId to string recursively
-
-    Args:
-        data: Data to convert (dict, list, or single value)
-
-    Returns:
-        Data with ObjectIds converted to strings
-    """
-    from bson import ObjectId
-
-    if isinstance(data, dict):
-        return {k: convert_objectid_to_str(v) for k, v in data.items()}
-    elif isinstance(data, list):
-        return [convert_objectid_to_str(item) for item in data]
-    elif isinstance(data, ObjectId):
-        return str(data)
-    else:
-        return data
-
-
 def safe_int_convert(value: Any, default: int = 0) -> int:
     """
     Safely convert value to integer
@@ -479,23 +457,3 @@ def dict_to_query_string(params: Dict[str, Any]) -> str:
     """
     from urllib.parse import urlencode
     return urlencode(params)
-
-
-def is_valid_mongo_id(id_str: str) -> bool:
-    """
-    Check if string is valid MongoDB ObjectId
-
-    Args:
-        id_str: ID string
-
-    Returns:
-        True if valid ObjectId format
-    """
-    from bson import ObjectId
-    from bson.errors import InvalidId
-
-    try:
-        ObjectId(id_str)
-        return True
-    except (InvalidId, TypeError):
-        return False

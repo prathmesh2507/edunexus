@@ -10,3 +10,7 @@ backend/instance
 backend/logs
 backend/uploads
 backend/backups
+*.pem
+*.key
+**/*.pem
+**/*.key

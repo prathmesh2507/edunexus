@@ -1,14 +1,15 @@
 # EduNexus
 
 EduNexus is a self-hosted institutional management platform with a Flask API
-and vanilla HTML, CSS, and JavaScript frontend. PostgreSQL is the production
-database standard; MongoDB remains available as a compatibility/migration path.
+and vanilla HTML, CSS, and JavaScript frontend. PostgreSQL is the only supported
+production database. MongoDB is available only through the isolated optional
+legacy export utility; the application does not connect to MongoDB.
 Flask serves the frontend directly, with no separate frontend build.
 
 ## Requirements
 
 - Python 3.9 or newer
-- PostgreSQL 16 or MongoDB 4.4+ for compatibility migration
+- PostgreSQL 16 for normal development and production
 - Node.js (only needed for JavaScript syntax checks)
 
 ## Local setup (Windows PowerShell)
@@ -23,8 +24,8 @@ Copy-Item .env.example backend\.env
 ```
 
 Edit `backend\.env` and set unique `SECRET_KEY` and `JWT_SECRET_KEY` values.
-For PostgreSQL development set `DATABASE_BACKEND=postgres` and `DATABASE_URL`.
-Then initialize/upgrade the database and start Flask:
+Set `DATABASE_URL` to a PostgreSQL connection string (URL-encode special
+characters in its password). Then upgrade the database and start Flask:
 
 ```powershell
 Set-Location backend
@@ -35,10 +36,12 @@ py app.py
 Open `http://localhost:5000/`. The API and frontend are served from the same
 origin. The application loads `backend\.env` automatically. Do not use the
 development key defaults in a deployed environment; production startup requires
-`SECRET_KEY`, `JWT_SECRET_KEY`, and `MONGO_URI`.
+`SECRET_KEY`, `JWT_SECRET_KEY`, `DATABASE_URL`, Redis-backed rate limiting,
+explicit `TRUSTED_HOSTS`, an HTTPS `APP_URL`, and a valid
+`BACKUP_ENCRYPTION_KEY`.
 
-The optional `py backend\init_database.py --sample-data` command adds development
-sample records. Only run it against a disposable development database.
+`init_database.py` applies the configured Alembic migrations and inserts only
+missing reference records. It does not create sample or placeholder records.
 
 ## Roles and workflows
 
@@ -54,8 +57,11 @@ sample records. Only run it against a disposable development database.
 
 Role dashboards are available at `/manager/index.html`, `/admin/index.html`,
 `/teacher/index.html`, `/student/index.html`, and `/librarian/index.html`.
-Create staff accounts from the appropriate manager/admin workflows. Public
-registration is restricted to the Student role.
+Public self-registration and direct first-account setup are disabled. The
+signed invitation flow provisions the initial Manager. Manager-only API
+authorization now covers Admin, Teacher, Student, and Librarian provisioning;
+account activation/password-reset flows and bulk student import remain
+incomplete.
 
 ## Configuration
 
@@ -63,23 +69,20 @@ Important environment variables (see [`.env.example`](./.env.example)):
 
 - `FLASK_ENV`: `development`, `testing`, or `production`
 - `SECRET_KEY`, `JWT_SECRET_KEY`: separate Flask and JWT signing secrets
-- `MONGO_URI`: application MongoDB connection string (still required by existing
-  workflows during the database migration)
-- `DATABASE_URL`: PostgreSQL connection string for the new SQLAlchemy schema and
-  Alembic migrations
-- `TEST_MONGO_URI`: isolated database URI for test-only data
+- `DATABASE_URL`: required PostgreSQL connection string
 - `CORS_ORIGINS`: comma-separated allowed origins
-- `REDIS_URL`: rate-limit storage (`memory://` for local development)
+- `REDIS_URL`: shared rate-limit storage; production Compose provides an
+  internal Redis service, while `memory://` is for local development only
 - `AUTO_BACKUP_ENABLED`: enables a daily UTC backup at midnight on startup
 
-Manager-configured backup schedules use UTC. JSON backups preserve BSON types
-and contain application collections, so they may include private student and
-account data; store them securely. Restore replaces the backed-up collections
-and invalidates active sessions. A safety snapshot is recorded before restore.
+Manager-configured backup schedules use UTC. PostgreSQL and uploaded-file
+backups can contain private student and account data. Configure
+`BACKUP_ENCRYPTION_KEY`, store backups securely, and restrict access.
 
-The PostgreSQL schema is being introduced in stages. The current role APIs and
-database setup script still use MongoDB; configuring `DATABASE_URL` does not yet
-switch those workflows to PostgreSQL. See
+The institutional application uses PostgreSQL at runtime; MongoDB dependencies
+are isolated to the optional legacy export utility. Production acceptance is
+not complete.
+See
 [`backend/DATABASE_SETUP.md`](./backend/DATABASE_SETUP.md) for current database
 status.
 
@@ -93,6 +96,6 @@ py -m compileall -q backend
 git diff --check
 ```
 
-For database-backed testing, point `TEST_MONGO_URI` at a disposable database
-before running tests. Do not run manual scripts against a production or unknown
-database.
+For PostgreSQL integration tests, explicitly set `RUN_POSTGRES_INTEGRATION_TESTS=1`
+and point `TEST_DATABASE_URL` at a disposable database whose name contains
+`test`. Do not run tests against a production or unknown database.

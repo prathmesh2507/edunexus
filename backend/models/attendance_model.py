@@ -122,36 +122,6 @@ def is_attendance_below_threshold(percentage: float, threshold: float = 75.0) ->
     return percentage < threshold
 
 
-def get_date_range_filter(start_date: Optional[str], end_date: Optional[str]) -> Dict[str, Any]:
-    """
-    Generate MongoDB date range filter
-
-    Args:
-        start_date: Start date in YYYY-MM-DD format
-        end_date: End date in YYYY-MM-DD format
-
-    Returns:
-        MongoDB date filter query
-    """
-    date_filter = {}
-
-    if start_date:
-        try:
-            datetime.strptime(start_date, "%Y-%m-%d")
-            date_filter["$gte"] = start_date
-        except ValueError:
-            pass
-
-    if end_date:
-        try:
-            datetime.strptime(end_date, "%Y-%m-%d")
-            date_filter["$lte"] = end_date
-        except ValueError:
-            pass
-
-    return {"date": date_filter} if date_filter else {}
-
-
 def generate_attendance_report_data(student_id: str, records: List[Dict[str, Any]]) -> Dict[str, Any]:
     """
     Generate comprehensive attendance report data for a student

@@ -2,7 +2,7 @@
 
 from flask import Blueprint, jsonify, g
 from datetime import datetime
-from extensions import db, mongo
+from extensions import db
 from models.relational import AuditEvent, SystemSetting
 from flask import request
 from flask_jwt_extended import jwt_required, get_jwt_identity ,get_jwt
@@ -108,25 +108,7 @@ def get_system_settings():
             current_app.logger.exception("Unable to load PostgreSQL system settings")
             return jsonify({"error": "Unable to load system settings"}), 503
 
-    settings = mongo.db.system_settings.find_one({"_id": "system"})
-
-    # 🔥 Auto-create if not exists
-    if not settings:
-        mongo.db.system_settings.insert_one(DEFAULT_SETTINGS.copy())
-        settings = DEFAULT_SETTINGS
-
-    # Remove Mongo internal id object issues (safe)
-    settings["_id"] = str(settings["_id"])
-
-    return jsonify({
-        "status": "ok",
-        "settings": {
-            "system_name": settings.get("system_name"),
-            "system_logo": settings.get("system_logo"),
-            "background_image": settings.get("background_image"),
-            "updated_at": settings.get("updated_at")
-        }
-    }), 200
+    return jsonify({"error": "PostgreSQL settings are unavailable"}), 503
 
 # -----------------------------
 # UPDATE SYSTEM NAME (MANAGER)
@@ -157,31 +139,7 @@ def update_system_name():
             }
         ), 200
 
-    mongo.db.system_settings.update_one(
-        {"_id": "system"},
-        {"$set": {
-            "system_name": new_name,
-            "updated_at": datetime.utcnow()
-        }},
-        upsert=True
-    )
-
-    # Log
-    claims = mongo.db.sessions.find_one(
-        {"jti": request.environ.get("jwt.claims", {}).get("jti")}
-    )
-
-    mongo.db.logs.insert_one({
-        "action": f"Updated system name to '{new_name}'",
-        "by": "Manager",
-        "timestamp": datetime.utcnow()
-    })
-
-    return jsonify({
-        "status": "ok",
-        "message": "System name updated successfully",
-        "system_name": new_name
-    }), 200
+    return jsonify({"error": "PostgreSQL settings are unavailable"}), 503
 
 
 @settings_bp.route("/_debug-token", methods=["GET"])
@@ -245,27 +203,7 @@ def upload_system_logo():
             }
         ), 200
 
-    mongo.db.system_settings.update_one(
-        {"_id": "system"},
-        {"$set": {
-            "system_logo": logo_url,
-            "updated_at": datetime.utcnow()
-        }},
-        upsert=True
-    )
-
-    # Log action
-    mongo.db.logs.insert_one({
-        "action": "Updated system logo",
-        "by": "Manager",
-        "timestamp": datetime.utcnow()
-    })
-
-    return jsonify({
-        "status": "ok",
-        "message": "System logo updated successfully",
-        "system_logo": logo_url
-    }), 200
+    return jsonify({"error": "PostgreSQL settings are unavailable"}), 503
 
 
 @settings_bp.route("/background", methods=["PUT"])
@@ -314,24 +252,4 @@ def upload_system_background():
             }
         ), 200
 
-    mongo.db.system_settings.update_one(
-        {"_id": "system"},
-        {"$set": {
-            "background_image": background_url,
-            "updated_at": datetime.utcnow()
-        }},
-        upsert=True
-    )
-
-    # Log action
-    mongo.db.logs.insert_one({
-        "action": "Updated system background image",
-        "by": "Manager",
-        "timestamp": datetime.utcnow()
-    })
-
-    return jsonify({
-        "status": "ok",
-        "message": "System background updated successfully",
-        "background_image": background_url
-    }), 200
+    return jsonify({"error": "PostgreSQL settings are unavailable"}), 503

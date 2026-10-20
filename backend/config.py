@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import os
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -9,7 +10,10 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 
 def _database_url():
-    url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    if os.environ.get("FLASK_ENV", "development").lower() == "testing":
+        url = os.environ.get("TEST_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    else:
+        url = os.environ.get("DATABASE_URL")
     if url and url.startswith("postgres://"):
         return "postgresql+psycopg://" + url[len("postgres://"):]
     if url and url.startswith("postgresql://"):
@@ -33,18 +37,14 @@ class Config:
     # Security: These MUST be set via environment variables in production
     SECRET_KEY = os.environ.get("SECRET_KEY", "edunexus-development-secret-change-before-deploy")
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "edunexus-development-jwt-change-before-deploy")
-    MONGO_URI = os.environ.get("MONGO_URI", "")
-
-    # Optional while existing application routes are still MongoDB-backed.
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = _database_engine_options(SQLALCHEMY_DATABASE_URI)
-    # Keep production traffic on the proven MongoDB path until PostgreSQL
-    # migration and workflow acceptance tests are complete.
-    DATABASE_BACKEND = os.environ.get("DATABASE_BACKEND", "mongodb").lower()
+    DATABASE_BACKEND = "postgres"
     POSTGRES_BACKUP_DIRECTORY = os.environ.get("POSTGRES_BACKUP_DIRECTORY")
     POSTGRES_TOOLS_DIRECTORY = os.environ.get("POSTGRES_TOOLS_DIRECTORY")
     DATABASE_RESTORE_URL = os.environ.get("DATABASE_RESTORE_URL")
+    FILE_RESTORE_DIRECTORY = os.environ.get("FILE_RESTORE_DIRECTORY")
     POSTGRES_BACKUP_TIMEOUT = int(os.environ.get("POSTGRES_BACKUP_TIMEOUT", "3600"))
     POSTGRES_RESTORE_TIMEOUT = int(os.environ.get("POSTGRES_RESTORE_TIMEOUT", "3600"))
     POSTGRES_RESTORE_MAX_BYTES = int(
@@ -96,7 +96,10 @@ class Config:
     }
 
     # Rate Limiting Configuration
-    RATELIMIT_STORAGE_URL = os.environ.get("REDIS_URL", "memory://")
+    RATELIMIT_STORAGE_URI = os.environ.get(
+        "RATELIMIT_STORAGE_URI",
+        os.environ.get("REDIS_URL", "memory://"),
+    )
     RATELIMIT_DEFAULT = "100 per hour"
     RATELIMIT_HEADERS_ENABLED = True
 
@@ -109,6 +112,12 @@ class Config:
         ).split(",")
         if origin.strip()
     ]
+    TRUSTED_HOSTS = [
+        host.strip()
+        for host in os.environ.get("TRUSTED_HOSTS", "").split(",")
+        if host.strip()
+    ] or None
+    PREFERRED_URL_SCHEME = "https"
     AUTO_BACKUP_ENABLED = os.environ.get("AUTO_BACKUP_ENABLED", "false").lower() == "true"
     BACKUP_FOLDER = os.environ.get("BACKUP_FOLDER") or os.path.join(os.path.dirname(__file__), "backups")
     BACKUP_RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
@@ -117,16 +126,31 @@ class Config:
     LICENSE_PUBLIC_KEY = os.environ.get("LICENSE_PUBLIC_KEY")
     INSTITUTION_ID = os.environ.get("INSTITUTION_ID")
     INSTITUTION_NAME = os.environ.get("INSTITUTION_NAME")
+    MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE = os.environ.get(
+        "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE"
+    )
+    INSTITUTION_MFA_ENCRYPTION_KEY = os.environ.get(
+        "INSTITUTION_MFA_ENCRYPTION_KEY"
+    )
     TELEMETRY_ENABLED = os.environ.get("TELEMETRY_ENABLED", "false").lower() == "true"
     CONTROL_PLANE_URL = os.environ.get("CONTROL_PLANE_URL")
-    PLATFORM_OWNER_USERNAME = os.environ.get("PLATFORM_OWNER_USERNAME")
-    PLATFORM_OWNER_PASSWORD_HASH = os.environ.get("PLATFORM_OWNER_PASSWORD_HASH")
-    PLATFORM_OWNER_TOTP_SECRET = os.environ.get("PLATFORM_OWNER_TOTP_SECRET")
     APP_URL = os.environ.get("APP_URL", "http://localhost:5000")
     APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = os.environ.get("SESSION_COOKIE_SAMESITE", "Lax")
+    MAIL_SERVER = os.environ.get("MAIL_SERVER")
+    MAIL_PORT = int(os.environ.get("MAIL_PORT", "587"))
+    MAIL_USERNAME = os.environ.get("MAIL_USERNAME")
+    MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD")
+    MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER")
+    MAIL_USE_TLS = os.environ.get("MAIL_USE_TLS", "true").lower() == "true"
+    MAIL_USE_SSL = os.environ.get("MAIL_USE_SSL", "false").lower() == "true"
+    ACCOUNT_ACTION_TTL_SECONDS = {
+        "activation": 48 * 60 * 60,
+        "email_verification": 24 * 60 * 60,
+        "password_reset": 60 * 60,
+    }
 
 
 class DevelopmentConfig(Config):
@@ -164,7 +188,7 @@ class TestingConfig(Config):
     DEBUG = True
 
     # Use test database
-    SQLALCHEMY_DATABASE_URI = _database_url()
+    SQLALCHEMY_DATABASE_URI = _database_url() or "sqlite:///:memory:"
 
     # Disable rate limiting in tests
     RATELIMIT_ENABLED = False
@@ -183,16 +207,43 @@ def get_config():
     """Get configuration based on FLASK_ENV environment variable"""
     env = os.environ.get('FLASK_ENV', 'development')
     selected = config.get(env, config['default'])
+    database_backend = os.environ.get("DATABASE_BACKEND", "postgres").lower()
+    if database_backend != "postgres":
+        raise RuntimeError("Production deployments require PostgreSQL only.")
     if env == "production":
         required = ["SECRET_KEY", "JWT_SECRET_KEY"]
-        if os.environ.get("DATABASE_BACKEND", "mongodb").lower() == "mongodb":
-            required.append("MONGO_URI")
-        else:
-            required.append("DATABASE_URL")
+        required.append("DATABASE_URL")
+        required.append("REDIS_URL")
+        required.append("BACKUP_ENCRYPTION_KEY")
+        required.append("APP_URL")
+        required.append("TRUSTED_HOSTS")
         missing = [key for key in required if not os.environ.get(key)]
         if missing:
             raise RuntimeError(
                 "Production configuration is missing required environment variables: "
                 + ", ".join(missing)
             )
+        if os.environ["REDIS_URL"].startswith("memory://"):
+            raise RuntimeError("Production requires Redis-backed rate-limit storage.")
+        if urlparse(os.environ["APP_URL"]).scheme.lower() != "https":
+            raise RuntimeError("Production APP_URL must use HTTPS.")
+        trusted_hosts = [
+            host.strip()
+            for host in os.environ["TRUSTED_HOSTS"].split(",")
+            if host.strip()
+        ]
+        if not trusted_hosts or "*" in trusted_hosts:
+            raise RuntimeError(
+                "Production TRUSTED_HOSTS must explicitly list allowed host names."
+            )
+        if os.environ.get("SESSION_COOKIE_SECURE", "true").lower() != "true":
+            raise RuntimeError("Production session cookies must be Secure.")
+        try:
+            from cryptography.fernet import Fernet
+
+            Fernet(os.environ["BACKUP_ENCRYPTION_KEY"].encode("ascii"))
+        except (ImportError, UnicodeEncodeError, ValueError):
+            raise RuntimeError(
+                "Production BACKUP_ENCRYPTION_KEY must be a valid Fernet key."
+            ) from None
     return selected

@@ -337,14 +337,22 @@ createAdminForm.addEventListener("submit", async (e) => {
   const name = newAdminName.value.trim();
   const email = newAdminEmail.value.trim();
 
-  await authFetch(`${API}/manager/create-admin`, {
-    method: "POST",
-    body: JSON.stringify({ full_name: name, email, password: "Temp@123" }),
-  });
+  try {
+    const response = await authFetch(`${API}/manager/create-admin`, {
+      method: "POST",
+      body: JSON.stringify({ full_name: name, email }),
+    });
+    const result = await response.json();
+    if (!response.ok && !result.account_created) {
+      throw new Error(result.error || result.message || "Admin could not be created");
+    }
 
-  createAdminModal.classList.remove("open");
-  showToast("Admin created");
-  loadAdmins();
+    createAdminModal.classList.remove("open");
+    showToast(result.message || "Admin created");
+    loadAdmins();
+  } catch (error) {
+    showToast(error.message || "Admin could not be created", "error");
+  }
 });
 
 /* ==========================

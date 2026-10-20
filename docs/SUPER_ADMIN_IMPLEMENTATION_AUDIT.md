@@ -22,24 +22,25 @@
 
 ## Relevant existing implementation
 
-- `backend/routes/platform_routes.py` currently provides `/platform/login`
-  and `/platform/health` inside the institutional application. Login compares
-  configured username and bcrypt password hash and accepts a configured TOTP
-  secret; the access token uses the institutional JWT configuration.
+- The legacy institutional `/platform` authentication routes have been
+  retired. Platform authentication and MFA must use the separately deployed
+  Super Admin application and its independent database.
 - `backend/models/relational.py` contains institutional organizations, users,
-  academic models, licensing metadata and platform audit events. This database
-  is not an acceptable store for the separately hosted Super Admin system.
+  academic models and licensing metadata, plus a historical platform-audit
+  schema. The institutional database is not a store for the separately hosted
+  Super Admin system.
 - `backend/services/licensing.py` verifies the existing Ed25519 signed JSON
   payload format. `backend/utils/license_issuer.py` issues that format offline
   from a PEM private key. The existing private key is not available in the
   repository.
 - Institutional telemetry is configured disabled by default.
-- There is no `super-admin/` application, independent platform database,
-  platform-user model, role-permission model, institution registry, release
-  registry, support system, or Super Admin frontend.
-- Existing deployment Docker Compose is solely for the institution's
-  application and database. The new control plane must have independent
-  compose configuration and volumes.
+- At this audit checkpoint, there was no `super-admin/` application or
+  independent platform database. The standalone control plane was subsequently
+  implemented under `super-admin/`; its current evidence is in
+  `docs/TESTING_REPORT.md`.
+- At this checkpoint, deployment Compose covered only the institutional
+  application and database. The standalone control plane now has independent
+  Compose configuration and volumes.
 
 ## Reuse and separation decisions
 

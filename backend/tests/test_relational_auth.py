@@ -1,7 +1,9 @@
 import os
+import base64
+import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -9,15 +11,21 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from flask import jsonify
+from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from urllib.error import HTTPError, URLError
 
 with patch.dict(os.environ, {"FLASK_ENV": "testing"}):
     from app import create_app
 
+from config import _database_url, get_config
 from extensions import bcrypt, db
 from database.initialization import initialize_postgres, seed_platform_records
 from middleware.auth_middleware import role_required
 from models.relational import (
     AcademicPeriod,
+    AuditEvent,
     BackupRecord,
     Course,
     DirectMessage,
@@ -30,11 +38,44 @@ from models.relational import (
     TeacherAssignment,
     User,
     Organization,
+    ManagerInvitationAcceptance,
 )
-from services.postgres_backup import create_postgres_backup, restore_postgres_backup
+from services.postgres_backup import (
+    _tool,
+    create_postgres_backup,
+    restore_postgres_backup,
+)
+from services.institutional_mfa import encrypt_secret, new_recovery_codes, totp
+from services.account_lifecycle import issue_account_token
+from services.manager_invitation import (
+    _NoRedirectHandler,
+    check_central_invitation_status,
+)
 
 
 class RelationalAuthTests(unittest.TestCase):
+    def test_test_database_url_is_ignored_outside_testing(self):
+        with patch.dict(
+            os.environ,
+            {
+                "FLASK_ENV": "production",
+                "TEST_DATABASE_URL": "postgresql://test:test@localhost/test_db",
+                "DATABASE_URL": "postgresql://app:app@localhost/app_db",
+            },
+        ):
+            self.assertEqual(
+                _database_url(),
+                "postgresql+psycopg://app:app@localhost/app_db",
+            )
+
+    def test_production_rejects_mongodb_backend(self):
+        with patch.dict(
+            os.environ,
+            {"FLASK_ENV": "production", "DATABASE_BACKEND": "mongodb"},
+        ):
+            with self.assertRaisesRegex(RuntimeError, "require PostgreSQL"):
+                get_config()
+
     def setUp(self):
         with patch.dict(os.environ, {"FLASK_ENV": "testing"}):
             self.app = create_app(
@@ -43,8 +84,10 @@ class RelationalAuthTests(unittest.TestCase):
                     "DATABASE_BACKEND": "postgres",
                     "SQLALCHEMY_DATABASE_URI": "sqlite:///:memory:",
                     "JWT_SECRET_KEY": "relational-auth-test-secret",
+                    "INSTITUTION_MFA_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
                 }
             )
+        self.mfa_secret = "JBSWY3DPEHPK3PXP"
         self.app.add_url_rule(
             "/test/teacher",
             view_func=role_required("Teacher")(
@@ -55,17 +98,26 @@ class RelationalAuthTests(unittest.TestCase):
         self.context.push()
         db.create_all()
         self.client = self.app.test_client()
+        email_patcher = patch("services.account_lifecycle.send_account_action_email")
+        self.mock_account_email = email_patcher.start()
+        self.addCleanup(email_patcher.stop)
         self.email = "student@example.test"
         self.password = "correct-horse-battery"
-        response = self.client.post(
-            "/auth/register",
-            json={
-                "full_name": "Test Student",
-                "email": self.email,
-                "password": self.password,
-            },
+        password_hash = bcrypt.generate_password_hash(self.password)
+        if isinstance(password_hash, bytes):
+            password_hash = password_hash.decode("utf-8")
+        db.session.add(
+            User(
+                public_id="STU-TEST-USER",
+                email=self.email,
+                password_hash=password_hash,
+                full_name="Test Student",
+                role="Student",
+                is_active=True,
+                profile={},
+            )
         )
-        self.assertEqual(response.status_code, 201, response.get_json())
+        db.session.commit()
 
     def tearDown(self):
         db.session.remove()
@@ -141,6 +193,318 @@ class RelationalAuthTests(unittest.TestCase):
         response = self._login("not-the-password")
         self.assertEqual(response.status_code, 401)
 
+    def test_login_lockout_after_repeated_invalid_passwords(self):
+        for _ in range(5):
+            self.assertEqual(self._login("wrong-password").status_code, 401)
+        locked = self._login()
+        self.assertEqual(locked.status_code, 423)
+
+    def test_account_activation_is_single_use_and_audited(self):
+        pending = User(
+            public_id="PENDING-ACTIVATION",
+            email="pending@example.test",
+            password_hash="unusable-placeholder-hash",
+            full_name="Pending Account",
+            role="Student",
+            is_active=False,
+            profile={},
+        )
+        db.session.add(pending)
+        db.session.flush()
+        token = issue_account_token(pending, "activation", timedelta(hours=1))
+        db.session.commit()
+
+        activated = self.client.post(
+            "/auth/account/activate",
+            json={"token": token, "password": "Secure-Activation-Password"},
+        )
+        self.assertEqual(activated.status_code, 200, activated.get_json())
+        self.assertTrue(pending.is_active)
+        self.assertIsNotNone(pending.email_verified_at)
+        self.assertTrue(
+            AuditEvent.query.filter_by(
+                action="account.activated",
+                resource_id=str(pending.id),
+                outcome="success",
+            ).one()
+        )
+        replay = self.client.post(
+            "/auth/account/activate",
+            json={"token": token, "password": "Another-Secure-Password"},
+        )
+        self.assertEqual(replay.status_code, 400)
+
+    def test_password_reset_revokes_sessions_and_rejects_replay(self):
+        login = self._login()
+        access_token = login.get_json()["access_token"]
+        user = User.query.filter_by(email=self.email).one()
+        token = issue_account_token(
+            user,
+            "password_reset",
+            timedelta(hours=1),
+        )
+        db.session.commit()
+
+        reset = self.client.post(
+            "/auth/password-reset/confirm",
+            json={"token": token, "password": "Secure-New-Password-123"},
+        )
+        self.assertEqual(reset.status_code, 200, reset.get_json())
+        old_session = self.client.get(
+            "/auth/me",
+            headers={"Authorization": f"Bearer {access_token}"},
+        )
+        self.assertEqual(old_session.status_code, 401)
+        replay = self.client.post(
+            "/auth/password-reset/confirm",
+            json={"token": token, "password": "Secure-Other-Password-123"},
+        )
+        self.assertEqual(replay.status_code, 400)
+        self.assertTrue(
+            AuditEvent.query.filter_by(
+                action="account.password_reset",
+                resource_id=str(user.id),
+                outcome="success",
+            ).one()
+        )
+
+    def test_expired_account_action_token_is_consumed(self):
+        user = User.query.filter_by(email=self.email).one()
+        token = issue_account_token(
+            user,
+            "password_reset",
+            timedelta(seconds=-1),
+        )
+        db.session.commit()
+        for _ in range(2):
+            response = self.client.post(
+                "/auth/password-reset/confirm",
+                json={"token": token, "password": "Secure-New-Password-123"},
+            )
+            self.assertEqual(response.status_code, 400)
+
+    def test_account_action_routes_reject_non_object_json(self):
+        response = self.client.post("/auth/password-reset/confirm", json=["bad"])
+        self.assertEqual(response.status_code, 400)
+
+    def test_manager_recovery_code_is_single_use(self):
+        codes, hashes = new_recovery_codes()
+        manager = User.query.filter_by(email=self.email).one()
+        manager.role = "Manager"
+        manager.mfa_enabled = True
+        manager.mfa_secret_encrypted = encrypt_secret(self.mfa_secret)
+        manager.recovery_code_hashes = hashes
+        db.session.commit()
+
+        accepted = self.client.post(
+            "/auth/login",
+            json={
+                "email": self.email,
+                "password": self.password,
+                "recovery_code": codes[0],
+            },
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.get_json())
+        self.assertNotIn(
+            hashes[0],
+            User.query.filter_by(email=self.email).one().recovery_code_hashes,
+        )
+
+        replay = self.client.post(
+            "/auth/login",
+            json={
+                "email": self.email,
+                "password": self.password,
+                "recovery_code": codes[0],
+            },
+        )
+        self.assertEqual(replay.status_code, 401)
+
+    def test_invitation_status_requires_tls_and_does_not_follow_redirects(self):
+        with patch("services.manager_invitation.build_opener") as build_opener:
+            self.assertEqual(
+                check_central_invitation_status(
+                    "http://control.example.test",
+                    "bearer-token",
+                ),
+                "unknown",
+            )
+            build_opener.assert_not_called()
+
+            opener = build_opener.return_value
+            opener.open.side_effect = HTTPError(
+                "https://control.example.test/api/v1/invitations/status",
+                302,
+                "Found",
+                {"Location": "https://other.example.test/steal"},
+                None,
+            )
+            self.assertEqual(
+                check_central_invitation_status(
+                    "https://control.example.test",
+                    "bearer-token",
+                ),
+                "unknown",
+            )
+            opener.open.assert_called_once()
+            opener.open.reset_mock()
+            opener.open.side_effect = URLError("offline")
+            self.assertIsNone(
+                check_central_invitation_status(
+                    "https://control.example.test",
+                    "bearer-token",
+                )
+            )
+
+        self.assertIsNone(
+            check_central_invitation_status(
+                None,
+                "bearer-token",
+            )
+        )
+
+    def test_public_registration_and_direct_setup_are_disabled(self):
+        registration = self.client.post(
+            "/auth/register",
+            json={
+                "full_name": "Unscoped User",
+                "email": "unscoped@example.test",
+                "password": "a-secure-password",
+            },
+        )
+        self.assertEqual(registration.status_code, 403)
+        self.assertIsNone(User.query.filter_by(email="unscoped@example.test").first())
+        setup = self.client.post(
+            "/setup/initialize",
+            json={
+                "institution_name": "Unscoped Institution",
+                "institution_slug": "unscoped",
+                "admin_email": "bypass@example.test",
+                "admin_password": "a-long-initial-password",
+            },
+        )
+        self.assertEqual(setup.status_code, 403)
+        self.assertEqual(Organization.query.count(), 0)
+
+    def test_signed_manager_invitation_is_local_single_use_and_institution_scoped(self):
+        key = Ed25519PrivateKey.generate()
+        with tempfile.TemporaryDirectory() as directory:
+            public_key_path = Path(directory) / "manager-public.pem"
+            public_key_path.write_bytes(
+                key.public_key().public_bytes(
+                    serialization.Encoding.PEM,
+                    serialization.PublicFormat.SubjectPublicKeyInfo,
+                )
+            )
+            institution_id = "registered-institution-123"
+            self.app.config.update(
+                INSTITUTION_ID=institution_id,
+                MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE=str(public_key_path),
+                CONTROL_PLANE_URL=None,
+            )
+            now = int(datetime.now(timezone.utc).timestamp())
+            payload = {
+                "aud": "edunexus:first-manager",
+                "invitation_id": "test-invitation-0001",
+                "institution_id": institution_id,
+                "institution_name": "Invitation Test College",
+                "institution_slug": "invitation-test-college",
+                "institution_type": "college",
+                "email": "first.manager@example.test",
+                "issued_at": now,
+                "expires_at": now + 86400,
+                "nonce": "x" * 43,
+            }
+            encoded_payload = base64.urlsafe_b64encode(
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+            ).rstrip(b"=").decode()
+            signature = base64.urlsafe_b64encode(
+                key.sign(
+                    base64.urlsafe_b64decode(
+                        encoded_payload + "=" * (-len(encoded_payload) % 4)
+                    )
+                )
+            ).rstrip(b"=").decode()
+            token = f"{encoded_payload}.{signature}"
+
+            response = self.client.post(
+                "/auth/invitations/accept",
+                json={
+                    "invitation": token,
+                    "full_name": "First Manager",
+                    "password": "manager-password-long-enough",
+                },
+            )
+            self.assertEqual(response.status_code, 201, response.get_json())
+            manager = User.query.filter_by(
+                email="first.manager@example.test"
+            ).one()
+            organization = Organization.query.filter_by(
+                slug="invitation-test-college"
+            ).one()
+            self.assertEqual(manager.role, "Manager")
+            self.assertEqual(manager.organization_id, organization.id)
+            self.assertEqual(ManagerInvitationAcceptance.query.count(), 1)
+            enrollment = response.get_json()["mfa_setup"]
+            self.assertEqual(len(enrollment["recovery_codes"]), 10)
+            confirmed = self.client.post(
+                "/auth/mfa/confirm",
+                json={
+                    "email": manager.email,
+                    "password": "manager-password-long-enough",
+                    "totp_code": totp(enrollment["secret"]),
+                },
+            )
+            self.assertEqual(confirmed.status_code, 200, confirmed.get_json())
+            manager_login = self.client.post(
+                "/auth/login",
+                json={
+                    "email": manager.email,
+                    "password": "manager-password-long-enough",
+                    "totp_code": totp(enrollment["secret"]),
+                },
+            )
+            self.assertEqual(manager_login.status_code, 200, manager_login.get_json())
+            self.assertTrue(manager.mfa_enabled)
+
+            replay = self.client.post(
+                "/auth/invitations/accept",
+                json={
+                    "invitation": token,
+                    "full_name": "First Manager",
+                    "password": "manager-password-long-enough",
+                },
+            )
+            self.assertEqual(replay.status_code, 409)
+
+            mismatched_payload = dict(payload)
+            mismatched_payload["invitation_id"] = "test-invitation-0002"
+            mismatched_payload["institution_id"] = "another-institution"
+            mismatch_bytes = json.dumps(
+                mismatched_payload,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+            mismatch_token = ".".join(
+                (
+                    base64.urlsafe_b64encode(mismatch_bytes)
+                    .rstrip(b"=")
+                    .decode(),
+                    base64.urlsafe_b64encode(key.sign(mismatch_bytes))
+                    .rstrip(b"=")
+                    .decode(),
+                )
+            )
+            mismatch = self.client.post(
+                "/auth/invitations/accept",
+                json={
+                    "invitation": mismatch_token,
+                    "full_name": "Another Manager",
+                    "password": "manager-password-long-enough",
+                },
+            )
+            self.assertEqual(mismatch.status_code, 401)
+
     def test_expired_access_token_is_rejected(self):
         self.app.config["JWT_ACCESS_TOKEN_EXPIRES"] = timedelta(seconds=-1)
         login = self._login()
@@ -186,7 +550,7 @@ class RelationalAuthTests(unittest.TestCase):
 
     def test_application_refuses_sqlite_for_non_testing_postgres_mode(self):
         with patch.dict(os.environ, {"FLASK_ENV": "development"}):
-            with self.assertRaisesRegex(RuntimeError, "SQLite is not an integration"):
+            with self.assertRaisesRegex(RuntimeError, "requires a PostgreSQL DATABASE_URL"):
                 create_app(
                     {
                         "DATABASE_BACKEND": "postgres",
@@ -217,7 +581,10 @@ class RelationalAuthTests(unittest.TestCase):
 
             with patch(
                 "services.postgres_backup._tool",
-                side_effect=lambda name: name,
+                side_effect=lambda name, _major: name,
+            ), patch(
+                "services.postgres_backup._postgres_server_major",
+                return_value=16,
             ), patch("services.postgres_backup.subprocess.run", side_effect=fake_run):
                 record = create_postgres_backup()
 
@@ -235,6 +602,9 @@ class RelationalAuthTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.app.config["POSTGRES_BACKUP_DIRECTORY"] = directory
             with patch(
+                "services.postgres_backup._postgres_server_major",
+                return_value=16,
+            ), patch(
                 "services.postgres_backup._tool",
                 side_effect=RuntimeError("pg_dump is missing"),
             ):
@@ -245,42 +615,69 @@ class RelationalAuthTests(unittest.TestCase):
             self.assertEqual(record.status, "failed")
             self.assertIn("pg_dump is missing", record.error_message)
 
-    def test_platform_owner_requires_mfa_and_cannot_expose_academic_data(self):
-        password_hash = bcrypt.generate_password_hash("platform-owner-test-password")
-        if isinstance(password_hash, bytes):
-            password_hash = password_hash.decode("utf-8")
-        self.app.config.update(
-            PLATFORM_OWNER_USERNAME="platform-owner",
-            PLATFORM_OWNER_PASSWORD_HASH=password_hash,
-            PLATFORM_OWNER_TOTP_SECRET="JBSWY3DPEHPK3PXP",
-        )
-        from routes.platform_routes import _totp
+    def test_backup_tool_must_match_postgres_server_major_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "pg_dump.exe"
+            executable.write_bytes(b"test executable")
+            self.app.config["POSTGRES_TOOLS_DIRECTORY"] = directory
+            try:
+                with patch(
+                    "services.postgres_backup.shutil.which",
+                    return_value=None,
+                ), patch(
+                    "services.postgres_backup._client_major",
+                    return_value=18,
+                ):
+                    with self.assertRaisesRegex(
+                        RuntimeError,
+                        "PostgreSQL 16 client utility pg_dump was not found",
+                    ):
+                        _tool("pg_dump", 16)
+            finally:
+                self.app.config["POSTGRES_TOOLS_DIRECTORY"] = None
 
-        denied = self.client.post(
-            "/platform/login",
-            json={
-                "username": "platform-owner",
-                "password": "platform-owner-test-password",
-                "totp_code": "000000",
-            },
-        )
-        self.assertEqual(denied.status_code, 401)
+    def test_encrypted_restore_removes_plaintext_after_early_failure(self):
+        key = Fernet.generate_key()
+        original_key = self.app.config.get("BACKUP_ENCRYPTION_KEY")
+        self.app.config["BACKUP_ENCRYPTION_KEY"] = key.decode("ascii")
+        with tempfile.TemporaryDirectory() as directory:
+            backup = Path(directory) / "backup.dump.enc"
+            backup.write_bytes(Fernet(key).encrypt(b"test dump"))
+            original_named_tempfile = tempfile.NamedTemporaryFile
 
-        accepted = self.client.post(
-            "/platform/login",
-            json={
-                "username": "platform-owner",
-                "password": "platform-owner-test-password",
-                "totp_code": _totp("JBSWY3DPEHPK3PXP"),
-            },
-        )
-        self.assertEqual(accepted.status_code, 200, accepted.get_json())
-        headers = {"Authorization": f"Bearer {accepted.get_json()['access_token']}"}
-        health = self.client.get("/platform/health", headers=headers)
-        self.assertEqual(health.status_code, 200, health.get_json())
-        self.assertFalse(health.get_json()["academic_data_exposure"])
+            def create_restore_temp(**kwargs):
+                kwargs["dir"] = directory
+                return original_named_tempfile(**kwargs)
+
+            try:
+                with patch(
+                    "services.postgres_backup.tempfile.NamedTemporaryFile",
+                    side_effect=create_restore_temp,
+                ), patch(
+                    "services.postgres_backup._postgres_server_major",
+                    side_effect=RuntimeError("test database unavailable"),
+                ):
+                    with self.assertRaisesRegex(
+                        RuntimeError,
+                        "test database unavailable",
+                    ):
+                        restore_postgres_backup(
+                            backup,
+                            "postgresql+psycopg://user:pass@localhost:5432/restore_test",
+                        )
+                self.assertEqual(list(Path(directory).iterdir()), [backup])
+            finally:
+                if original_key is None:
+                    self.app.config.pop("BACKUP_ENCRYPTION_KEY", None)
+                else:
+                    self.app.config["BACKUP_ENCRYPTION_KEY"] = original_key
+
+    def test_legacy_embedded_platform_authentication_is_retired(self):
+        routes = {rule.rule for rule in self.app.url_map.iter_rules()}
+        self.assertNotIn("/platform/login", routes)
+        self.assertNotIn("/platform/health", routes)
         self.assertEqual(
-            self.client.get("/platform/academic/anything").status_code,
+            self.client.get("/platform/health").status_code,
             404,
         )
 
@@ -299,8 +696,17 @@ class RelationalAuthTests(unittest.TestCase):
     def test_manager_backup_routes_use_postgres_history_and_configuration(self):
         user = User.query.filter_by(email=self.email).one()
         user.role = "Manager"
+        user.mfa_enabled = True
+        user.mfa_secret_encrypted = encrypt_secret(self.mfa_secret)
         db.session.commit()
-        login = self._login()
+        login = self.client.post(
+            "/auth/login",
+            json={
+                "email": self.email,
+                "password": self.password,
+                "totp_code": totp(self.mfa_secret),
+            },
+        )
         headers = {
             "Authorization": f"Bearer {login.get_json()['access_token']}"
         }
@@ -332,9 +738,18 @@ class RelationalAuthTests(unittest.TestCase):
         manager = User.query.filter_by(email=self.email).one()
         manager.role = "Manager"
         manager.organization_id = organization.id
+        manager.mfa_enabled = True
+        manager.mfa_secret_encrypted = encrypt_secret(self.mfa_secret)
         db.session.commit()
 
-        login = self._login()
+        login = self.client.post(
+            "/auth/login",
+            json={
+                "email": self.email,
+                "password": self.password,
+                "totp_code": totp(self.mfa_secret),
+            },
+        )
         self.assertEqual(login.status_code, 200, login.get_json())
         headers = {
             "Authorization": f"Bearer {login.get_json()['access_token']}"
@@ -394,7 +809,6 @@ class RelationalAuthTests(unittest.TestCase):
             json={
                 "full_name": "Department Admin",
                 "email": "department-admin@example.test",
-                "password": "secure-admin-password",
             },
         )
         self.assertEqual(admin_response.status_code, 201, admin_response.get_json())
@@ -632,7 +1046,35 @@ class RelationalAuthTests(unittest.TestCase):
                     headers=headers,
                 )
                 self.assertEqual(downloaded.status_code, 200)
+                self.assertEqual(downloaded.get_data(), b"Test course handout")
                 downloaded.close()
+                student_login = self.client.post(
+                    "/auth/login",
+                    json={
+                        "email": student.email,
+                        "password": student_password,
+                    },
+                )
+                self.assertEqual(student_login.status_code, 200)
+                student_headers = {
+                    "Authorization": (
+                        f"Bearer {student_login.get_json()['access_token']}"
+                    )
+                }
+                student_download = self.client.get(
+                    f"/student/download-material/{resource_id}",
+                    headers=student_headers,
+                )
+                self.assertEqual(
+                    student_download.status_code,
+                    200,
+                    student_download.get_json(),
+                )
+                self.assertEqual(
+                    student_download.get_data(),
+                    b"Test course handout",
+                )
+                student_download.close()
                 deleted = self.client.delete(
                     f"/teacher/resource/{resource_id}",
                     headers=headers,
@@ -677,7 +1119,23 @@ class RelationalAuthTests(unittest.TestCase):
             role="Admin",
             is_active=True,
         )
-        db.session.add(admin)
+        manager_password = "manager-workflow-password"
+        manager_hash = bcrypt.generate_password_hash(manager_password)
+        if isinstance(manager_hash, bytes):
+            manager_hash = manager_hash.decode("utf-8")
+        manager_mfa_secret = "JBSWY3DPEHPK3PXP"
+        manager = User(
+            organization_id=organization.id,
+            public_id="MGR-REL-001",
+            full_name="Institution Manager",
+            email="manager-workflow@example.test",
+            password_hash=manager_hash,
+            role="Manager",
+            is_active=True,
+            mfa_enabled=True,
+            mfa_secret_encrypted=encrypt_secret(manager_mfa_secret),
+        )
+        db.session.add_all([admin, manager])
         db.session.commit()
 
         login = self.client.post(
@@ -691,16 +1149,35 @@ class RelationalAuthTests(unittest.TestCase):
         headers = {
             "Authorization": f"Bearer {login.get_json()['access_token']}"
         }
+        manager_login = self.client.post(
+            "/auth/login",
+            json={
+                "email": manager.email,
+                "password": manager_password,
+                "totp_code": totp(manager_mfa_secret),
+            },
+        )
+        self.assertEqual(manager_login.status_code, 200, manager_login.get_json())
+        manager_headers = {
+            "Authorization": f"Bearer {manager_login.get_json()['access_token']}"
+        }
         dashboard = self.client.get("/admin/dashboard", headers=headers)
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
-        created_teacher = self.client.post(
+        teacher_payload = {
+            "full_name": "Created Teacher",
+            "email": "created-teacher@example.test",
+            "department_key": "ENG",
+        }
+        denied_teacher = self.client.post(
             "/admin/create-teacher",
             headers=headers,
-            json={
-                "full_name": "Created Teacher",
-                "email": "created-teacher@example.test",
-                "password": "created-teacher-password",
-            },
+            json=teacher_payload,
+        )
+        self.assertEqual(denied_teacher.status_code, 403)
+        created_teacher = self.client.post(
+            "/admin/create-teacher",
+            headers=manager_headers,
+            json=teacher_payload,
         )
         self.assertEqual(
             created_teacher.status_code,
@@ -708,9 +1185,42 @@ class RelationalAuthTests(unittest.TestCase):
             created_teacher.get_json(),
         )
         teacher_id = created_teacher.get_json()["teacher"]["teacher_id"]
+        teacher = User.query.filter_by(public_id=teacher_id).one()
+        activation_token = issue_account_token(
+            teacher,
+            "activation",
+            timedelta(hours=1),
+        )
+        db.session.commit()
+        activated = self.client.post(
+            "/auth/account/activate",
+            json={
+                "token": activation_token,
+                "password": "Secure-Teacher-Password-123",
+            },
+        )
+        self.assertEqual(activated.status_code, 200, activated.get_json())
         teachers = self.client.get("/admin/teachers", headers=headers)
         self.assertEqual(teachers.status_code, 200, teachers.get_json())
         self.assertEqual(teachers.get_json()[0]["user_id"], teacher_id)
+        librarian = self.client.post(
+            "/manager/create-librarian",
+            headers=manager_headers,
+            json={
+                "full_name": "Created Librarian",
+                "email": "created-librarian@example.test",
+            },
+        )
+        self.assertEqual(librarian.status_code, 201, librarian.get_json())
+        denied_librarian = self.client.post(
+            "/manager/create-librarian",
+            headers=headers,
+            json={
+                "full_name": "Unauthorized Librarian",
+                "email": "unauthorized-librarian@example.test",
+            },
+        )
+        self.assertEqual(denied_librarian.status_code, 403)
         admin_message = self.client.post(
             "/admin/messages/send",
             headers=headers,
@@ -746,17 +1256,41 @@ class RelationalAuthTests(unittest.TestCase):
         courses = self.client.get("/admin/courses", headers=headers)
         self.assertEqual(courses.status_code, 200, courses.get_json())
         self.assertEqual(courses.get_json()["courses"][0]["course_id"], course_id)
-        student = self.client.post(
+        student_payload = {
+            "full_name": "Created Student",
+            "email": "created-student@example.test",
+            "department_key": "ENG",
+            "year_sem_id": str(AcademicPeriod.query.one().id),
+        }
+        denied_student = self.client.post(
             "/admin/create-student",
             headers=headers,
-            json={
-                "full_name": "Created Student",
-                "email": "created-student@example.test",
-                "password": "created-student-password",
-                "year_sem_id": str(AcademicPeriod.query.one().id),
-            },
+            json=student_payload,
+        )
+        self.assertEqual(denied_student.status_code, 403)
+        student = self.client.post(
+            "/admin/create-student",
+            headers=manager_headers,
+            json=student_payload,
         )
         self.assertEqual(student.status_code, 201, student.get_json())
+        student_user = User.query.filter_by(
+            public_id=student.get_json()["student"]["user_id"]
+        ).one()
+        student_activation_token = issue_account_token(
+            student_user,
+            "activation",
+            timedelta(hours=1),
+        )
+        db.session.commit()
+        student_activation = self.client.post(
+            "/auth/account/activate",
+            json={
+                "token": student_activation_token,
+                "password": "created-student-password",
+            },
+        )
+        self.assertEqual(student_activation.status_code, 200, student_activation.get_json())
         students = self.client.get("/admin/students", headers=headers)
         self.assertEqual(students.status_code, 200, students.get_json())
         self.assertEqual(students.get_json()["students"][0]["user_id"], student.get_json()["student"]["user_id"])
@@ -881,6 +1415,33 @@ class RelationalAuthTests(unittest.TestCase):
             json={"teacher_id": teacher_id, "course_id": course_id},
         )
         self.assertEqual(assigned.status_code, 200, assigned.get_json())
+        teacher_details = self.client.get(
+            f"/admin/teacher/{teacher_id}",
+            headers=headers,
+        )
+        self.assertEqual(teacher_details.status_code, 200, teacher_details.get_json())
+        self.assertEqual(
+            teacher_details.get_json()["teacher"]["department_name"],
+            "Engineering",
+        )
+        self.assertEqual(
+            teacher_details.get_json()["teaching_load"]["courses"],
+            1,
+        )
+        self.assertEqual(
+            teacher_details.get_json()["courses"][0]["course_id"],
+            course_id,
+        )
+        teacher_stats = self.client.get("/admin/teacher-stats", headers=headers)
+        self.assertEqual(teacher_stats.status_code, 200, teacher_stats.get_json())
+        self.assertEqual(
+            teacher_stats.get_json(),
+            {
+                "total_teachers": 1,
+                "assigned_teachers": 1,
+                "unassigned_teachers": 0,
+            },
+        )
         assignments = self.client.get("/admin/assigned-teachers", headers=headers)
         self.assertEqual(assignments.status_code, 200, assignments.get_json())
         self.assertEqual(assignments.get_json()["count"], 1)
@@ -1380,6 +1941,12 @@ class RelationalAuthTests(unittest.TestCase):
                     full_name=f"Test {role}",
                     role=role,
                     is_active=True,
+                    mfa_secret_encrypted=(
+                        encrypt_secret(self.mfa_secret)
+                        if role == "Manager"
+                        else None
+                    ),
+                    mfa_enabled=role == "Manager",
                 )
                 for role in roles
             ]
@@ -1394,7 +1961,15 @@ class RelationalAuthTests(unittest.TestCase):
             )
             response = self.client.post(
                 "/auth/login",
-                json={"email": email, "password": role_password if role != "Student" else self.password},
+                json={
+                    "email": email,
+                    "password": role_password if role != "Student" else self.password,
+                    **(
+                        {"totp_code": totp(self.mfa_secret)}
+                        if role == "Manager"
+                        else {}
+                    ),
+                },
             )
             self.assertEqual(response.status_code, 200, response.get_json())
             self.assertEqual(response.get_json()["user"]["role"], role)

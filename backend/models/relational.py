@@ -107,6 +107,13 @@ class User(TimestampMixin, db.Model):
     is_active = db.Column(Boolean, nullable=False, default=True)
     is_platform_admin = db.Column(Boolean, nullable=False, default=False)
     profile = db.Column(JSON, nullable=False, default=dict)
+    mfa_secret_encrypted = db.Column(Text)
+    pending_mfa_secret_encrypted = db.Column(Text)
+    mfa_enabled = db.Column(Boolean, nullable=False, default=False)
+    recovery_code_hashes = db.Column(JSON, nullable=False, default=list)
+    failed_login_count = db.Column(Integer, nullable=False, default=0)
+    locked_until = db.Column(DateTime(timezone=True))
+    email_verified_at = db.Column(DateTime(timezone=True))
 
     __table_args__ = (
         UniqueConstraint("organization_id", "id", name="uq_users_org_id"),
@@ -733,9 +740,40 @@ class PasswordResetToken(db.Model):
     id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id = db.Column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     token_hash = db.Column(String(255), nullable=False, unique=True)
+    purpose = db.Column(String(32), nullable=False, default="password_reset")
     used = db.Column(Boolean, nullable=False, default=False)
     expires_at = db.Column(DateTime(timezone=True), nullable=False)
     created_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        Index(
+            "ix_account_action_tokens_user_purpose_used_expiry",
+            "user_id",
+            "purpose",
+            "used",
+            "expires_at",
+        ),
+    )
+
+
+class ManagerInvitationAcceptance(db.Model):
+    __tablename__ = "manager_invitation_acceptances"
+
+    invitation_id = db.Column(String(80), primary_key=True)
+    institution_id = db.Column(String(120), nullable=False)
+    organization_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="RESTRICT"), nullable=False
+    )
+    manager_user_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    invited_email = db.Column(String(320), nullable=False)
+    expires_at = db.Column(DateTime(timezone=True), nullable=False)
+    accepted_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_manager_invitation_acceptances_institution", "institution_id"),
+    )
 
 
 class Department(TimestampMixin, db.Model):

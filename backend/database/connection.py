@@ -1,13 +1,9 @@
-# backend/database/connection.py
-from flask_pymongo import PyMongo
+"""Compatibility access to the institutional SQLAlchemy extension."""
 
-# Initialize the PyMongo object (no app bound yet)
-mongo = PyMongo()
+from extensions import db
+
 
 def init_db(app):
-    """
-    Initialize the MongoDB connection and return the mongo instance.
-    This connects Flask to MongoDB using the URI from config.
-    """
-    mongo.init_app(app)
-    return mongo
+    """Initialize the PostgreSQL-backed SQLAlchemy extension for an app."""
+    db.init_app(app)
+    return db

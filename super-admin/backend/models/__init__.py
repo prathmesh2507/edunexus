@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid, func
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, JSON, String, Text, Uuid, func
 
 from extensions import db
 
@@ -77,6 +77,37 @@ class InstitutionRegistry(TimestampMixin, db.Model):
     __table_args__ = (
         Index("ix_institution_registry_status_created", "status", "created_at"),
         Index("ix_institution_registry_name", "name"),
+    )
+
+
+class ManagerInvitation(TimestampMixin, db.Model):
+    __tablename__ = "manager_invitations"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    invitation_id = db.Column(String(80), nullable=False, unique=True)
+    institution_id = db.Column(
+        Uuid(as_uuid=True),
+        ForeignKey("institution_registry.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    email = db.Column(String(320), nullable=False)
+    token_hash = db.Column(String(64), nullable=False, unique=True)
+    status = db.Column(String(24), nullable=False, default="pending_delivery")
+    expires_at = db.Column(DateTime(timezone=True), nullable=False)
+    created_by_id = db.Column(
+        Uuid(as_uuid=True),
+        ForeignKey("platform_users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    accepted_at = db.Column(DateTime(timezone=True))
+    revoked_at = db.Column(DateTime(timezone=True))
+
+    __table_args__ = (
+        Index("ix_manager_invitations_institution_status", "institution_id", "status"),
+        CheckConstraint(
+            "status IN ('pending_delivery', 'sent', 'delivery_failed', 'accepted', 'revoked', 'expired')",
+            name="ck_manager_invitations_status",
+        ),
     )
 
 

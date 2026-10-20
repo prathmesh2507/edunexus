@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>Set up MFA - EduNexus</title>
+    <style>
+      body { font: 16px system-ui, sans-serif; margin: 0; background: #f3f5f9; color: #172033; }
+      main { max-width: 520px; margin: 8vh auto; padding: 28px; background: white; border-radius: 12px; box-shadow: 0 8px 32px #17203318; }
+      label { display: block; margin-top: 16px; }
+      input { box-sizing: border-box; width: 100%; padding: 12px; margin-top: 6px; }
+      button { margin-top: 20px; padding: 12px 18px; cursor: pointer; }
+      pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Set up authenticator MFA</h1>
+      <p>Verify your account password. If MFA is already enabled, provide a current code or recovery code.</p>
+      <form id="mfaSetupForm">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" required>
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <label for="currentCode">Current authenticator code (if enabled)</label>
+        <input id="currentCode" name="totp_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        <label for="recoveryCode">Or recovery code</label>
+        <input id="recoveryCode" name="recovery_code" autocomplete="off">
+        <button type="submit">Generate MFA setup</button>
+      </form>
+      <section id="mfaDetails" hidden>
+        <h2>Save your authenticator details</h2>
+        <p id="secret"></p>
+        <p id="uri"></p>
+        <p>Store these recovery codes securely; each can only be used once:</p>
+        <pre id="recoveryCodes"></pre>
+        <form id="mfaConfirmForm">
+          <label for="confirmCode">New authenticator code</label>
+          <input id="confirmCode" name="totp_code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+          <button type="submit">Confirm MFA</button>
+        </form>
+      </section>
+      <p id="message" role="status" aria-live="polite"></p>
+      <a href="/index.html">Back to sign in</a>
+    </main>
+    <script src="/assets/js/mfa-setup.js" defer></script>
+  </body>
+</html>

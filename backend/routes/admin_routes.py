@@ -1,16 +1,26 @@
 # backend/routes/admin_routes.py
 from flask import Blueprint, current_app, g, request, jsonify, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
-from extensions import mongo
 from middleware.auth_middleware import role_required
 from datetime import datetime
-from bson import ObjectId
-import io, json, random, string
+import csv
+import io
+import itertools
+import json
+import random
+import re
+import string
+import secrets
+from sqlalchemy import func, select
 
 # utilities from your project
 from utils.id_generator import generate_unique_id
 from utils.security import hash_password
 from services.auth_service import revoke_user_sessions
+from services.account_lifecycle import (
+    deliver_account_activation,
+    issue_activation_token,
+)
 
 # try to import reportlab for PDF export, optional
 try:
@@ -22,6 +32,7 @@ except Exception:
     REPORTLAB_AVAILABLE = False
 
 admin_bp = Blueprint("admin_bp", __name__)
+_IMPORT_EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 # -------------------------
@@ -47,11 +58,10 @@ def get_admin_department_key(user_id):
             is_active=True,
         ).first()
         return department.code if department else None
-    dept = mongo.db.departments.find_one({"assigned_admin": user_id})
-    return dept.get("department_key") if dept else None
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
-def _relational_admin_context():
+def _relational_admin_context(department_key=None):
     from extensions import db
     from models.relational import OrganizationalUnit, User
 
@@ -59,7 +69,14 @@ def _relational_admin_context():
     if not admin or not admin.organization_id:
         return None, None
     department = None
-    if admin.department_id:
+    if admin.role == "Manager" and department_key:
+        department = OrganizationalUnit.query.filter_by(
+            organization_id=admin.organization_id,
+            unit_type="department",
+            code=department_key,
+            is_active=True,
+        ).first()
+    elif admin.department_id:
         department = OrganizationalUnit.query.filter_by(
             id=admin.department_id,
             organization_id=admin.organization_id,
@@ -184,51 +201,7 @@ def admin_dashboard():
                 },
             }
         ), 200
-
-    # 🔥 FETCH DEPARTMENT NAME
-    dept = mongo.db.departments.find_one(
-        {"department_key": dept_key}, {"_id": 0, "name": 1}
-    )
-
-    dept_name = dept.get("name") if dept else "Unknown"
-    total_students = mongo.db.users.count_documents(
-        {"role": "Student", "department_key": dept_key}
-    )
-    total_teachers = mongo.db.users.count_documents(
-        {"role": "Teacher", "department_key": dept_key}
-    )
-    total_courses = mongo.db.courses.count_documents({"department_key": dept_key})
-    pending_requests = mongo.db.update_requests.count_documents(
-        {"department_key": dept_key, "status": "Pending"}
-    )
-    years_sems = list(
-        mongo.db.years_sems.find({"department_key": dept_key}, {"_id": 0})
-    )
-
-    # attendance overview placeholder (to be calculated using attendance collection when exists)
-    attendance_avg = mongo.db.attendance.aggregate(
-        [
-            {"$match": {"department_key": dept_key}},
-            {"$group": {"_id": None, "avg": {"$avg": "$present_percent"}}},
-        ]
-    )
-    attendance_avg_val = None
-    try:
-        attendance_avg_val = list(attendance_avg)[0]["avg"]
-    except Exception:
-        attendance_avg_val = None
-
-    stats = {
-        "department_key": dept_key,
-        "department_name": dept_name,
-        "total_students": total_students,
-        "total_teachers": total_teachers,
-        "total_courses": total_courses,
-        "pending_requests": pending_requests,
-        "attendance_avg": attendance_avg_val,
-        "years_sems": years_sems,
-    }
-    return jsonify({"status": "ok", "stats": stats}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -316,40 +289,7 @@ def admin_create_year_sem():
                 },
             }
         ), 201
-
-    department = mongo.db.departments.find_one({"department_key": department_key})
-    if not department:
-        return jsonify({"msg": "Invalid department_key"}), 404
-    if mongo.db.years_sems.find_one({
-        "department_key": department_key,
-        "name": name.strip(),
-        "type": type_,
-    }):
-        return jsonify({"msg": "Academic period already exists"}), 409
-
-    year_sem = {
-        "department_key": department_key,
-        "name": name.strip(),
-        "type": type_,
-        "start_month": start_month,
-        "end_month": end_month,
-        "created_at": datetime.utcnow(),
-    }
-    mongo.db.years_sems.insert_one(year_sem)
-    mongo.db.logs.insert_one(
-        {
-            "action": f"{type_.capitalize()} Created (Admin)",
-            "department_key": department_key,
-            "name": name,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-    return jsonify({
-        "status": "ok",
-        "msg": f'{type_.capitalize()} "{name.strip()}" created',
-        "data": {key: value for key, value in year_sem.items() if key != "_id"},
-    }), 201
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -453,41 +393,7 @@ def create_course():
                 },
             }
         ), 201
-
-    if year_sem_name and not mongo.db.years_sems.find_one({
-        "department_key": department_key,
-        "name": year_sem_name,
-    }):
-        return jsonify({"msg": "Academic period does not exist in your department"}), 422
-
-    while True:
-        code = generate_course_code(name)
-        if not mongo.db.courses.find_one({"code": code}):
-            break
-
-    # generate a short course_id
-    course_id = "CRS-" + "".join(
-        random.choices(string.ascii_uppercase + string.digits, k=6)
-    )
-    course = {
-        "course_id": course_id,
-        "name": name,
-        "code": code,
-        "department_key": department_key,
-        "year_sem_name": year_sem_name,
-        "created_at": datetime.utcnow(),
-    }
-    mongo.db.courses.insert_one(course)
-    mongo.db.logs.insert_one(
-        {
-            "action": "Course Created",
-            "course_id": course_id,
-            "department_key": department_key,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-    return jsonify({"status": "ok", "msg": "Course created", "course": course}), 201
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------#
@@ -593,60 +499,7 @@ def assign_teacher():
                 },
             }
         ), 200
-
-    # ✅ NOW VALIDATE COURSE (AFTER VARIABLES EXIST)
-    course = mongo.db.courses.find_one({"course_id": course_id})
-    if not course or course.get("department_key") != department_key:
-        return jsonify({"msg": "Invalid course for your department"}), 400
-
-    # Prevent duplicates
-    if mongo.db.teacher_assignments.find_one(
-        {"teacher_id": teacher_id, "course_id": course_id}
-    ):
-        return jsonify({"msg": "Teacher already assigned to this course"}), 400
-
-    # 🔥 WORKLOAD PROTECTION
-    count = mongo.db.teacher_assignments.count_documents({"teacher_id": teacher_id})
-
-    teacher = mongo.db.users.find_one({
-        "user_id": teacher_id,
-        "role": "Teacher",
-        "department_key": department_key,
-        "is_active": {"$ne": False},
-    })
-    if not teacher:
-        return jsonify({"msg": "Invalid or inactive teacher for your department"}), 400
-
-    max_load = teacher.get("max_load", 6)
-
-    if count >= max_load:
-        return (
-            jsonify({"msg": f"Teacher workload exceeded (max {max_load} courses)"}),
-            400,
-        )
-
-    assignment = {
-        "teacher_id": teacher_id,
-        "course_id": course_id,
-        "department_key": department_key,
-        "assigned_at": datetime.utcnow(),
-    }
-
-    mongo.db.teacher_assignments.insert_one(assignment)
-    mongo.db.logs.insert_one(
-        {
-            "action": "Teacher Assigned",
-            "teacher_id": teacher_id,
-            "course_id": course_id,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return (
-        jsonify({"status": "ok", "msg": "Teacher assigned", "assignment": assignment}),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/assigned-teachers", methods=["GET"])
@@ -691,19 +544,7 @@ def view_assigned_teachers():
         return jsonify(
             {"status": "ok", "count": len(result), "assignments": result}
         ), 200
-
-    assignments = list(
-        mongo.db.teacher_assignments.find(
-            {"department_key": department_key}, {"_id": 0}
-        )
-    )
-
-    return (
-        jsonify(
-            {"status": "ok", "count": len(assignments), "assignments": assignments}
-        ),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/unassign-teacher", methods=["DELETE"])
@@ -765,28 +606,7 @@ def unassign_teacher():
             current_app.logger.exception("PostgreSQL teacher unassignment failed")
             return jsonify({"msg": "Teacher could not be unassigned"}), 500
         return jsonify({"status": "ok", "msg": "Teacher unassigned"}), 200
-
-    res = mongo.db.teacher_assignments.delete_one(
-        {
-            "teacher_id": teacher_id,
-            "course_id": course_id,
-            "department_key": get_admin_department_key(admin_user_id),
-        }
-    )
-    if res.deleted_count == 0:
-        return jsonify({"msg": "No such assignment found"}), 404
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Teacher Unassigned",
-            "teacher_id": teacher_id,
-            "course_id": course_id,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return jsonify({"status": "ok", "msg": "Teacher unassigned"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -794,7 +614,7 @@ def unassign_teacher():
 # -------------------------
 @admin_bp.route("/create-student", methods=["POST"])
 @jwt_required()
-@role_required("Admin")
+@role_required("Manager")
 def create_student():
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
@@ -802,9 +622,16 @@ def create_student():
     data = request.get_json() or {}
     full_name = data.get("full_name")
     email = data.get("email")
-    password = data.get("password", "changeme123")  # default password
+    if "password" in data:
+        return jsonify(
+            {"msg": "The student sets their password through the activation email"}
+        ), 422
     year_sem_id = data.get("year_sem_id")
-    department_key = get_admin_department_key(admin_user_id)
+    department_key = (
+        data.get("department_key")
+        if getattr(g, "user_role", None) == "Manager"
+        else get_admin_department_key(admin_user_id)
+    )
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
@@ -820,7 +647,7 @@ def create_student():
             User,
         )
 
-        admin, department = _relational_admin_context()
+        admin, department = _relational_admin_context(department_key)
         try:
             period_id = UUID(str(year_sem_id))
         except (ValueError, TypeError):
@@ -835,18 +662,16 @@ def create_student():
         if (
             not isinstance(full_name, str)
             or not isinstance(email, str)
-            or not isinstance(password, str)
             or not full_name.strip()
             or not email.strip()
-            or len(password) < 8
         ):
             return jsonify(
-                {"msg": "Valid name, email, and password are required"}
+                {"msg": "Valid name and email are required"}
             ), 422
         email = email.strip().lower()
-        if User.query.filter_by(
-            organization_id=admin.organization_id,
-            email=email,
+        if User.query.filter(
+            User.organization_id == admin.organization_id,
+            func.lower(User.email) == email,
         ).first():
             return jsonify({"msg": "Email already exists"}), 409
         user_id = generate_unique_id(full_name)
@@ -861,14 +686,15 @@ def create_student():
             public_id=user_id,
             full_name=full_name.strip(),
             email=email,
-            password_hash=hash_password(password),
+            password_hash=hash_password(secrets.token_urlsafe(48)),
             role="Student",
-            is_active=True,
+            is_active=False,
             profile={"academic_period_id": str(period.id)},
         )
         try:
             db.session.add(student)
             db.session.flush()
+            activation_token = issue_activation_token(student)
             courses = Course.query.filter_by(
                 organization_id=admin.organization_id,
                 department_id=department.id,
@@ -904,61 +730,291 @@ def create_student():
             db.session.rollback()
             current_app.logger.exception("PostgreSQL student creation failed")
             return jsonify({"msg": "Student could not be created"}), 500
-        return jsonify(
-            {
+        email_sent = deliver_account_activation(student, activation_token)
+        response = jsonify({
                 "status": "ok",
-                "msg": "Student created",
+                "msg": (
+                    "Student created; activation email sent."
+                    if email_sent
+                    else "Student created, but activation email delivery failed."
+                ),
+                "account_created": True,
+                "activation_email_sent": email_sent,
                 "student": {
                     "user_id": student.public_id,
                     "full_name": student.full_name,
                     "email": student.email,
+                    "is_active": student.is_active,
                 },
             }
-        ), 201
+        )
+        return response, 201 if email_sent else 503
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
-    if not mongo.db.years_sems.find_one(
-        {"_id": ObjectId(year_sem_id), "department_key": department_key}
-    ):
-        return jsonify({"msg": "Invalid semester/year"}), 400
 
-    # check unique email
-    if mongo.db.users.find_one({"email": email}):
-        return jsonify({"msg": "Email already exists"}), 400
+@admin_bp.route("/students/import", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def import_students():
+    if current_app.config.get("DATABASE_BACKEND") != "postgres":
+        return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
-    user_id = generate_unique_id(full_name)
-    hashed_pw = hash_password(password)
+    upload = request.files.get("file")
+    mode = request.form.get("mode")
+    if not upload or mode not in {"preview", "import"}:
+        return jsonify({"msg": "A CSV/XLSX file and preview or import mode are required"}), 400
+    content = upload.stream.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        return jsonify({"msg": "Import file must be no larger than 5 MB"}), 413
+    extension = (upload.filename or "").rsplit(".", 1)[-1].lower()
+    try:
+        if extension == "csv":
+            text = content.decode("utf-8-sig")
+            rows = list(itertools.islice(csv.DictReader(io.StringIO(text, newline="")), 501))
+        elif extension == "xlsx":
+            from openpyxl import load_workbook
 
-    student_doc = {
-        "user_id": user_id,
-        "full_name": full_name,
-        "email": email,
-        "password": hashed_pw,
-        "role": "Student",
-        "department_key": department_key,
-        "year_sem_id": ObjectId(year_sem_id),
-        "created_at": datetime.utcnow(),
-        "is_active": True,
+            workbook = load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+            worksheet = workbook.active
+            values = worksheet.iter_rows(values_only=True)
+            headers = next(values, None)
+            if headers is None:
+                rows = []
+            else:
+                normalized_headers = [
+                    str(value or "").strip().lower() for value in headers
+                ]
+                rows = []
+                for row in values:
+                    if any(value is not None and str(value).strip() for value in row):
+                        rows.append(dict(zip(normalized_headers, row)))
+                        if len(rows) > 500:
+                            break
+            workbook.close()
+        else:
+            return jsonify({"msg": "Only .csv and .xlsx files are supported"}), 415
+    except (UnicodeDecodeError, csv.Error, OSError, ValueError):
+        return jsonify({"msg": "The import file could not be read"}), 400
+    except Exception:
+        current_app.logger.exception("Student import file parsing failed")
+        return jsonify({"msg": "The import file could not be read"}), 400
+
+    if len(rows) > 500:
+        return jsonify({"msg": "Import files may contain at most 500 student rows"}), 422
+    if not rows:
+        return jsonify({"msg": "The import file contains no student rows"}), 422
+
+    from extensions import db
+    from models.relational import (
+        AcademicPeriod,
+        AuditEvent,
+        Course,
+        Enrollment,
+        OrganizationalUnit,
+        User,
+    )
+
+    manager = db.session.get(User, getattr(g, "user_id", None))
+    if not manager or not manager.organization_id:
+        return jsonify({"msg": "Manager institution could not be resolved"}), 403
+    departments = {
+        department.code.lower(): department
+        for department in OrganizationalUnit.query.filter_by(
+            organization_id=manager.organization_id,
+            unit_type="department",
+            is_active=True,
+        ).all()
     }
-    mongo.db.users.insert_one(student_doc)
-    mongo.db.logs.insert_one(
-        {
-            "action": "Student Created",
-            "user_id": user_id,
-            "department_key": department_key,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
+    periods = {
+        str(period.id).lower(): period
+        for period in AcademicPeriod.query.filter_by(
+            organization_id=manager.organization_id,
+        ).all()
+    }
+
+    normalized_rows = []
+    seen_emails = set()
+    for row_number, raw in enumerate(rows, start=2):
+        if not isinstance(raw, dict):
+            continue
+        normalized = {
+            str(key or "").strip().lower(): value
+            for key, value in raw.items()
         }
-    )
-    return (
-        jsonify(
+        name_value = normalized.get("full_name", normalized.get("name"))
+        full_name = str(name_value or "").strip()
+        email = str(normalized.get("email") or "").strip().lower()
+        department_key = str(normalized.get("department_key") or "").strip()
+        period_id = str(normalized.get("year_sem_id") or "").strip()
+        row_errors = []
+        if not full_name or len(full_name) > 200:
+            row_errors.append("full_name is required and must be at most 200 characters")
+        if not _IMPORT_EMAIL_PATTERN.fullmatch(email) or len(email) > 320:
+            row_errors.append("A valid email is required")
+        if email in seen_emails:
+            row_errors.append("Email is duplicated in this file")
+        seen_emails.add(email)
+        department = departments.get(department_key.lower())
+        if not department:
+            row_errors.append("department_key is not an active department")
+        period = periods.get(period_id.lower())
+        if (
+            not period
+            or not department
+            or period.department_id != department.id
+        ):
+            row_errors.append("year_sem_id is not a period in the selected department")
+        normalized_rows.append(
             {
-                "status": "ok",
-                "msg": "Student created",
-                "student": {"user_id": user_id, "full_name": full_name, "email": email},
+                "row": row_number,
+                "full_name": full_name,
+                "email": email,
+                "department": department,
+                "period": period,
+                "errors": row_errors,
             }
-        ),
-        201,
-    )
+        )
+
+    candidate_emails = {
+        row["email"]
+        for row in normalized_rows
+        if row["email"] and _IMPORT_EMAIL_PATTERN.fullmatch(row["email"])
+    }
+    existing_emails = {
+        email.lower()
+        for email in db.session.scalars(
+            select(func.lower(User.email)).where(
+                User.organization_id == manager.organization_id,
+                func.lower(User.email).in_(candidate_emails),
+            )
+        ).all()
+    } if candidate_emails else set()
+    for row in normalized_rows:
+        if row["email"] in existing_emails:
+            row["errors"].append("Email already exists in this institution")
+
+    valid_rows = [row for row in normalized_rows if not row["errors"]]
+    errors = [
+        {"row": row["row"], "errors": row["errors"]}
+        for row in normalized_rows
+        if row["errors"]
+    ]
+    preview_rows = [
+        {
+            "row": row["row"],
+            "full_name": row["full_name"],
+            "email": row["email"],
+            "department_key": row["department"].code if row["department"] else "",
+            "year_sem_id": str(row["period"].id) if row["period"] else "",
+            "valid": not row["errors"],
+        }
+        for row in normalized_rows
+    ]
+    if mode == "preview":
+        return jsonify(
+            {
+                "mode": "preview",
+                "total_rows": len(normalized_rows),
+                "valid_rows": len(valid_rows),
+                "invalid_rows": len(errors),
+                "rows": preview_rows,
+                "errors": errors,
+            }
+        ), 200
+    if errors:
+        return jsonify(
+            {
+                "msg": "Import rejected; correct all row errors and preview again",
+                "imported": 0,
+                "total_rows": len(normalized_rows),
+                "errors": errors,
+            }
+        ), 422
+
+    courses_by_period = {}
+    period_ids = {row["period"].id for row in valid_rows}
+    for course in Course.query.filter(
+        Course.organization_id == manager.organization_id,
+        Course.is_active.is_(True),
+        Course.academic_period_id.in_(period_ids),
+    ).all():
+        courses_by_period.setdefault(course.academic_period_id, []).append(course)
+
+    created = []
+    used_public_ids = set()
+    try:
+        for row in valid_rows:
+            public_id = generate_unique_id(row["full_name"])
+            while (
+                public_id in used_public_ids
+                or User.query.filter_by(
+                    organization_id=manager.organization_id,
+                    public_id=public_id,
+                ).first()
+            ):
+                public_id = generate_unique_id(row["full_name"])
+            used_public_ids.add(public_id)
+            student = User(
+                organization_id=manager.organization_id,
+                department_id=row["department"].id,
+                public_id=public_id,
+                full_name=row["full_name"],
+                email=row["email"],
+                password_hash=hash_password(secrets.token_urlsafe(48)),
+                role="Student",
+                is_active=False,
+                profile={"academic_period_id": str(row["period"].id)},
+            )
+            db.session.add(student)
+            created.append((row, student))
+        db.session.flush()
+        for row, student in created:
+            activation_token = issue_activation_token(student)
+            row["activation_token"] = activation_token
+            db.session.add_all(
+                [
+                    Enrollment(
+                        organization_id=manager.organization_id,
+                        student_id=student.id,
+                        course_id=course.id,
+                        status="active",
+                    )
+                    for course in courses_by_period.get(row["period"].id, [])
+                ]
+            )
+            db.session.add(
+                AuditEvent(
+                    organization_id=manager.organization_id,
+                    actor_id=manager.id,
+                    action="student.created",
+                    outcome="success",
+                    resource_type="user",
+                    resource_id=str(student.id),
+                    event_details={"source": "bulk_import", "row": row["row"]},
+                )
+            )
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("PostgreSQL student bulk import failed")
+        return jsonify({"msg": "Student import failed; no rows were imported"}), 500
+
+    email_failures = []
+    sent_count = 0
+    for row, student in created:
+        if deliver_account_activation(student, row["activation_token"]):
+            sent_count += 1
+        else:
+            email_failures.append({"row": row["row"], "email": student.email})
+    return jsonify(
+        {
+            "mode": "import",
+            "imported": len(created),
+            "total_rows": len(normalized_rows),
+            "activation_emails_sent": sent_count,
+            "activation_email_failures": email_failures,
+        }
+    ), 201
 
 
 # -------------------------
@@ -1016,13 +1072,7 @@ def list_update_requests():
                 ],
             }
         ), 200
-    reqs = list(
-        mongo.db.update_requests.find(
-            {"department_key": department_key, "status": "Pending"}, {"_id": 0}
-        )
-    .sort("requested_at", -1)
-    )
-    return jsonify({"count": len(reqs), "requests": reqs}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/approve-request", methods=["POST"])
@@ -1103,59 +1153,7 @@ def approve_request():
             )
             return jsonify({"msg": "Request could not be approved"}), 500
         return jsonify({"status": "ok", "msg": "Request approved"}), 200
-
-    department_key = get_admin_department_key(admin_user_id)
-    req = mongo.db.update_requests.find_one(
-        {
-            "request_id": request_id,
-            "department_key": department_key,
-            "status": "Pending",
-        }
-    )
-    if not req:
-        return jsonify({"msg": "Invalid request_id"}), 404
-
-    changes = req.get("changes", {})
-    target_user_id = req.get("requester_id")
-    allowed_fields = {"full_name", "phone", "address"}
-    changes = {
-        key: value
-        for key, value in changes.items()
-        if key in allowed_fields and isinstance(value, str) and value.strip()
-    }
-    if req.get("type") != "profile_update" or not changes or not target_user_id:
-        return jsonify({"msg": "Request contains no valid profile changes"}), 422
-
-    user_update = mongo.db.users.update_one(
-        {
-            "user_id": target_user_id,
-            "role": "Student",
-            "department_key": department_key,
-        },
-        {"$set": {**changes, "updated_at": datetime.utcnow()}},
-    )
-    if user_update.matched_count == 0:
-        return jsonify({"msg": "Requesting student was not found"}), 404
-
-    mongo.db.update_requests.update_one(
-        {"request_id": request_id, "status": "Pending"},
-        {
-            "$set": {
-                "status": "Approved",
-                "approved_by": admin_user_id,
-                "approved_at": datetime.utcnow(),
-            }
-        },
-    )
-    mongo.db.logs.insert_one(
-        {
-            "action": "Request Approved",
-            "request_id": request_id,
-            "by": admin_user_id,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-    return jsonify({"status": "ok", "msg": "Request approved"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/reject-request", methods=["POST"])
@@ -1224,39 +1222,7 @@ def reject_request():
             )
             return jsonify({"msg": "Request could not be rejected"}), 500
         return jsonify({"status": "ok", "msg": "Request rejected"}), 200
-
-    department_key = get_admin_department_key(admin_user_id)
-    req = mongo.db.update_requests.find_one(
-        {
-            "request_id": request_id,
-            "department_key": department_key,
-            "status": "Pending",
-        }
-    )
-    if not req:
-        return jsonify({"msg": "Invalid request_id"}), 404
-
-    mongo.db.update_requests.update_one(
-        {"request_id": request_id, "status": "Pending"},
-        {
-            "$set": {
-                "status": "Rejected",
-                "rejected_by": admin_user_id,
-                "rejected_at": datetime.utcnow(),
-                "rejected_reason": reason,
-            }
-        },
-    )
-    mongo.db.logs.insert_one(
-        {
-            "action": "Request Rejected",
-            "request_id": request_id,
-            "by": admin_user_id,
-            "reason": reason,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-    return jsonify({"status": "ok", "msg": "Request rejected"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -1399,73 +1365,7 @@ def promote_students():
                 "promoted_count": modified_count,
             }
         ), 200
-
-    if target_period_id:
-        if not ObjectId.is_valid(target_period_id):
-            return jsonify({"msg": "Invalid destination period"}), 422
-        target_period = mongo.db.years_sems.find_one({
-            "_id": ObjectId(target_period_id),
-            "department_key": dept_key,
-        })
-        if not target_period:
-            return jsonify({"msg": "Destination period is not in your department"}), 422
-
-        result = mongo.db.users.update_many(
-            {
-                "user_id": {"$in": list(set(ids))},
-                "role": "Student",
-                "department_key": dept_key,
-            },
-            {"$set": {"year_sem_id": target_period["_id"], "updated_at": datetime.utcnow()}},
-        )
-        return jsonify({
-            "status": "ok",
-            "msg": f"Promoted {result.modified_count} students",
-            "promoted_count": result.modified_count,
-        }), 200
-
-    modified_count = 0
-
-    # Get department semesters sorted
-    semesters = list(
-        mongo.db.years_sems.find({"department_key": dept_key}, {"_id": 1, "name": 1})
-    )
-
-    semesters.sort(key=lambda x: x["name"])
-
-    for student_id in ids:
-
-        student = mongo.db.users.find_one(
-            {"user_id": student_id, "role": "Student", "department_key": dept_key}
-        )
-
-        if not student:
-            continue
-
-        current_id = student.get("year_sem_id")
-
-        # Find index
-        current_index = next(
-            (i for i, s in enumerate(semesters) if s["_id"] == current_id), None
-        )
-
-        if current_index is None:
-            continue
-
-        # If already last semester
-        if current_index + 1 >= len(semesters):
-            continue
-
-        next_sem = semesters[current_index + 1]["_id"]
-
-        mongo.db.users.update_one(
-            {"user_id": student_id},
-            {"$set": {"year_sem_id": next_sem, "updated_at": datetime.utcnow()}},
-        )
-
-        modified_count += 1
-
-    return jsonify({"status": "ok", "msg": f"Promoted {modified_count} students"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -1537,70 +1437,7 @@ def export_report():
             download_name=f"{department.code}_report.pdf",
             mimetype="application/pdf",
         )
-
-    # gather summary data
-    students = list(
-        mongo.db.users.find(
-            {"role": "Student", "department_key": department_key},
-            {"_id": 0, "password": 0},
-        )
-    )
-    teachers = list(
-        mongo.db.users.find(
-            {"role": "Teacher", "department_key": department_key},
-            {"_id": 0, "password": 0},
-        )
-    )
-    courses = list(
-        mongo.db.courses.find({"department_key": department_key}, {"_id": 0})
-    )
-    years_sems = list(
-        mongo.db.years_sems.find({"department_key": department_key}, {"_id": 0})
-    )
-
-    report_data = {
-        "department_key": department_key,
-        "generated_at": datetime.utcnow().isoformat(),
-        "students_count": len(students),
-        "teachers_count": len(teachers),
-        "courses_count": len(courses),
-        "years_sems": years_sems,
-    }
-
-    # Try PDF if reportlab available
-    if REPORTLAB_AVAILABLE:
-        buffer = io.BytesIO()
-        p = canvas.Canvas(buffer, pagesize=letter)
-        p.setFont("Helvetica", 12)
-        p.drawString(30, 750, f"Department Report - {department_key}")
-        p.drawString(30, 735, f"Generated: {report_data['generated_at']}")
-        p.drawString(30, 710, f"Students: {report_data['students_count']}")
-        p.drawString(30, 695, f"Teachers: {report_data['teachers_count']}")
-        p.drawString(30, 680, f"Courses: {report_data['courses_count']}")
-        y = 660
-        p.drawString(30, y, "Years / Semesters:")
-        for ys in years_sems:
-            y -= 15
-            p.drawString(
-                40,
-                y,
-                f"- {ys.get('name')} ({ys.get('type')}) {ys.get('start_month','')} to {ys.get('end_month','')}",
-            )
-            if y < 80:
-                p.showPage()
-                y = 750
-        p.showPage()
-        p.save()
-        buffer.seek(0)
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name=f"{department_key}_report.pdf",
-            mimetype="application/pdf",
-        )
-
-    # fallback: return JSON
-    return jsonify({"msg": "PDF generation dependency is unavailable"}), 503
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -1654,39 +1491,7 @@ def send_message():
             current_app.logger.exception("PostgreSQL admin message could not be sent")
             return jsonify({"msg": "Message could not be sent"}), 500
         return jsonify({"status": "ok", "msg": "Message sent"}), 201
-
-    department_key = get_admin_department_key(admin_user_id)
-    recipient = mongo.db.users.find_one(
-        {
-            "user_id": to_user_id,
-            "role": {"$in": ["Teacher", "Student"]},
-            "department_key": department_key,
-        },
-        {"_id": 0, "user_id": 1},
-    )
-    if not department_key or not recipient:
-        return jsonify({"msg": "Recipient is not in your department"}), 404
-
-    # store a simple message document
-    msg = {
-        "from_user_id": admin_user_id,
-        "to_user_id": to_user_id,
-        "subject": subject,
-        "body": body,
-        "status": "unread",
-        "sent_at": datetime.utcnow(),
-    }
-    mongo.db.messages.insert_one(msg)
-    mongo.db.logs.insert_one(
-        {
-            "action": "Message Sent",
-            "from": admin_user_id,
-            "to": to_user_id,
-            "subject": subject,
-            "timestamp": datetime.utcnow(),
-        }
-    )
-    return jsonify({"status": "ok", "msg": "Message sent"}), 201
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/messages/inbox", methods=["GET"])
@@ -1740,35 +1545,7 @@ def messages_inbox():
                 }
             )
         return jsonify({"count": len(payload), "messages": payload}), 200
-    messages = list(
-        mongo.db.messages.find(
-            {"$or": [
-                {"to_user_id": admin_user_id},
-                {"from_user_id": admin_user_id},
-            ]},
-            {"_id": 0},
-        )
-        .sort("sent_at", -1)
-        .limit(50)
-    )
-    other_user_ids = {
-        message.get("from_user_id") if message.get("to_user_id") == admin_user_id
-        else message.get("to_user_id")
-        for message in messages
-    }
-    users = {
-        user["user_id"]: user.get("full_name") or user.get("email") or user["user_id"]
-        for user in mongo.db.users.find(
-            {"user_id": {"$in": list(other_user_ids)}},
-            {"_id": 0, "user_id": 1, "full_name": 1, "email": 1},
-        )
-    }
-    for message in messages:
-        is_sent = message.get("from_user_id") == admin_user_id
-        other_id = message.get("to_user_id") if is_sent else message.get("from_user_id")
-        message["direction"] = "sent" if is_sent else "received"
-        message["contact_name"] = users.get(other_id, other_id or "Unknown")
-    return jsonify({"count": len(messages), "messages": messages}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/students", methods=["GET"])
@@ -1825,55 +1602,7 @@ def get_students():
                 ],
             }
         ), 200
-
-    students = list(
-        mongo.db.users.find(
-            {"role": "Student", "department_key": dept_key},
-            {
-                "_id": 0,
-                "user_id": 1,
-                "full_name": 1,
-                "email": 1,
-                "year_sem_id": 1,  # 🔥 CHANGE HERE
-                "is_active": 1,
-                "created_at": 1,
-                "department_key": 1,
-            },
-        )
-    )
-
-    # Get department years/sems
-    years_sems = list(
-        mongo.db.years_sems.find(
-            {"department_key": dept_key}, {"_id": 1, "name": 1, "type": 1}
-        )
-    )
-
-    # Convert ObjectId to string
-    for ys in years_sems:
-        ys["_id"] = str(ys["_id"])
-
-    # Attach department name
-    dept = mongo.db.departments.find_one(
-        {"department_key": dept_key}, {"_id": 0, "name": 1}
-    )
-
-    dept_name = dept.get("name") if dept else "Unknown"
-
-    for s in students:
-
-        if s.get("created_at"):
-            s["created_at"] = s["created_at"].isoformat()
-
-        if s.get("year_sem_id"):
-            s["year_sem_id"] = str(s["year_sem_id"])
-
-        s["department_name"] = dept_name
-
-    return (
-        jsonify({"status": "ok", "students": students, "years_sems": years_sems}),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/toggle-student", methods=["PUT"])
@@ -1924,19 +1653,7 @@ def toggle_student():
             current_app.logger.exception("PostgreSQL student status update failed")
             return jsonify({"msg": "Student status could not be updated"}), 500
         return jsonify({"status": "ok", "is_active": student.is_active}), 200
-
-    student = mongo.db.users.find_one(
-        {"user_id": user_id, "role": "Student", "department_key": dept_key}
-    )
-
-    if not student:
-        return jsonify({"msg": "Student not found"}), 404
-
-    new_status = not student.get("is_active", True)
-
-    mongo.db.users.update_one({"user_id": user_id}, {"$set": {"is_active": new_status}})
-
-    return jsonify({"status": "ok", "is_active": new_status}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/students/<student_id>", methods=["PUT"])
@@ -2069,28 +1786,7 @@ def update_student(student_id):
         return jsonify(
             {"status": "ok", "msg": "Student updated successfully"}
         ), 200
-
-    student = mongo.db.users.find_one(
-        {"user_id": student_id, "role": "Student", "department_key": dept_key}
-    )
-
-    if not student:
-        return jsonify({"msg": "Student not found"}), 404
-
-    update_fields = {}
-
-    if full_name:
-        update_fields["full_name"] = full_name
-
-    if email:
-        update_fields["email"] = email
-
-    if year_sem_id:
-        update_fields["year_sem_id"] = ObjectId(year_sem_id)
-
-    mongo.db.users.update_one({"user_id": student_id}, {"$set": update_fields})
-
-    return jsonify({"status": "ok", "msg": "Student updated successfully"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/students/<student_id>", methods=["DELETE"])
@@ -2138,15 +1834,7 @@ def delete_student(student_id):
         return jsonify(
             {"status": "ok", "msg": "Student deactivated successfully"}
         ), 200
-
-    result = mongo.db.users.delete_one(
-        {"user_id": student_id, "role": "Student", "department_key": dept_key}
-    )
-
-    if result.deleted_count == 0:
-        return jsonify({"msg": "Student not found"}), 404
-
-    return jsonify({"status": "ok", "msg": "Student deleted successfully"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @admin_bp.route("/change-student-password", methods=["PUT"])
@@ -2202,19 +1890,7 @@ def change_student_password():
             current_app.logger.exception("PostgreSQL student password update failed")
             return jsonify({"msg": "Password could not be updated"}), 500
         return jsonify({"status": "ok", "msg": "Password updated"}), 200
-
-    student = mongo.db.users.find_one(
-        {"user_id": student_id, "role": "Student", "department_key": dept_key}
-    )
-
-    if not student:
-        return jsonify({"msg": "Student not found"}), 404
-
-    hashed = hash_password(password)
-
-    mongo.db.users.update_one({"user_id": student_id}, {"$set": {"password": hashed}})
-
-    return jsonify({"status": "ok", "msg": "Password updated"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2222,7 +1898,7 @@ def change_student_password():
 # -------------------------
 @admin_bp.route("/create-teacher", methods=["POST"])
 @jwt_required()
-@role_required("Admin")
+@role_required("Manager")
 def create_teacher():
 
     jwt_sub = get_jwt_identity()
@@ -2232,13 +1908,20 @@ def create_teacher():
 
     full_name = data.get("full_name")
     email = data.get("email")
-    password = data.get("password", "changeme123")
+    if "password" in data:
+        return jsonify(
+            {"msg": "The teacher sets their password through the activation email"}
+        ), 422
     try:
         max_load = int(data.get("max_load", 6))
     except (TypeError, ValueError):
         return jsonify({"msg": "max_load must be an integer"}), 422
 
-    department_key = get_admin_department_key(admin_user_id)
+    department_key = (
+        data.get("department_key")
+        if getattr(g, "user_role", None) == "Manager"
+        else get_admin_department_key(admin_user_id)
+    )
 
     if not (full_name and email and department_key):
         return jsonify({"msg": "full_name, email and department_key required"}), 422
@@ -2247,25 +1930,23 @@ def create_teacher():
         from extensions import db
         from models.relational import AuditEvent, User
 
-        admin, department = _relational_admin_context()
+        admin, department = _relational_admin_context(department_key)
         if not admin or not department or department.code != department_key:
             return jsonify({"msg": "No department assigned to this admin"}), 403
         if (
             not isinstance(full_name, str)
             or not isinstance(email, str)
-            or not isinstance(password, str)
             or not full_name.strip()
             or not email.strip()
-            or len(password) < 8
             or max_load < 1
         ):
             return jsonify(
-                {"msg": "Valid name, email, password, and max_load are required"}
+                {"msg": "Valid name, email, and max_load are required"}
             ), 422
         email = email.strip().lower()
-        if User.query.filter_by(
-            organization_id=admin.organization_id,
-            email=email,
+        if User.query.filter(
+            User.organization_id == admin.organization_id,
+            func.lower(User.email) == email,
         ).first():
             return jsonify({"msg": "Email already exists"}), 409
         teacher_id = generate_unique_id(full_name)
@@ -2280,14 +1961,15 @@ def create_teacher():
             public_id=teacher_id,
             full_name=full_name.strip(),
             email=email,
-            password_hash=hash_password(password),
+            password_hash=hash_password(secrets.token_urlsafe(48)),
             role="Teacher",
-            is_active=True,
+            is_active=False,
             profile={"max_load": max_load},
         )
         try:
             db.session.add(teacher)
             db.session.flush()
+            activation_token = issue_activation_token(teacher)
             db.session.add(
                 AuditEvent(
                     organization_id=admin.organization_id,
@@ -2306,51 +1988,26 @@ def create_teacher():
             db.session.rollback()
             current_app.logger.exception("PostgreSQL teacher creation failed")
             return jsonify({"msg": "Teacher could not be created"}), 500
-        return jsonify(
-            {
+        email_sent = deliver_account_activation(teacher, activation_token)
+        response = jsonify({
                 "status": "ok",
-                "msg": "Teacher created",
+                "msg": (
+                    "Teacher created; activation email sent."
+                    if email_sent
+                    else "Teacher created, but activation email delivery failed."
+                ),
+                "account_created": True,
+                "activation_email_sent": email_sent,
                 "teacher": {
                     "teacher_id": teacher.public_id,
                     "full_name": teacher.full_name,
                     "email": teacher.email,
+                    "is_active": teacher.is_active,
                 },
             }
-        ), 201
-
-    if mongo.db.users.find_one({"email": email}):
-        return jsonify({"msg": "Email already exists"}), 400
-
-    teacher_id = generate_unique_id(full_name)
-
-    teacher_doc = {
-        "user_id": teacher_id,
-        "full_name": full_name,
-        "email": email,
-        "password": hash_password(password),
-        "role": "Teacher",
-        "department_key": department_key,
-        "created_at": datetime.utcnow(),
-        "is_active": True,
-        "max_load": max_load,
-    }
-
-    mongo.db.users.insert_one(teacher_doc)
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "msg": "Teacher created",
-                "teacher": {
-                    "teacher_id": teacher_id,
-                    "full_name": full_name,
-                    "email": email,
-                },
-            }
-        ),
-        201,
-    )
+        )
+        return response, 201 if email_sent else 503
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2396,51 +2053,7 @@ def get_teachers():
                 for teacher in teachers
             ]
         ), 200
-
-    teachers = list(
-        mongo.db.users.find(
-            {"role": "Teacher", "department_key": dept_key},
-            {
-                "_id": 0,
-                "user_id": 1,
-                "full_name": 1,
-                "email": 1,
-                "created_at": 1,
-                "is_active": 1,
-                "max_load": 1,
-            },
-        )
-    )
-
-    # department name
-    dept = mongo.db.departments.find_one(
-        {"department_key": dept_key}, {"_id": 0, "name": 1}
-    )
-
-    dept_name = dept.get("name") if dept else "Unknown"
-
-    for t in teachers:
-        t["department_name"] = dept_name
-
-        assignments = list(
-            mongo.db.teacher_assignments.find({"teacher_id": t["user_id"]})
-        )
-
-        valid_courses = set()
-
-        for a in assignments:
-            course = mongo.db.courses.find_one({"course_id": a["course_id"]})
-            if course:
-                valid_courses.add(a["course_id"])
-
-        t["courses_assigned"] = len(valid_courses)
-
-        if t.get("created_at"):
-            t["created_at"] = t["created_at"].isoformat()
-
-        t["max_load"] = t.get("max_load", 6)
-
-    return jsonify({"status": "ok", "teachers": teachers}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2490,19 +2103,7 @@ def toggle_teacher():
             current_app.logger.exception("PostgreSQL teacher status update failed")
             return jsonify({"msg": "Teacher status could not be updated"}), 500
         return jsonify({"status": "ok", "is_active": teacher.is_active}), 200
-
-    teacher = mongo.db.users.find_one({"user_id": teacher_id, "role": "Teacher"})
-
-    if not teacher:
-        return jsonify({"msg": "Teacher not found"}), 404
-
-    new_status = not teacher.get("is_active", True)
-
-    mongo.db.users.update_one(
-        {"user_id": teacher_id}, {"$set": {"is_active": new_status}}
-    )
-
-    return jsonify({"status": "ok", "is_active": new_status}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2512,53 +2113,72 @@ def toggle_teacher():
 @jwt_required()
 @role_required("Admin")
 def teacher_details(teacher_id):
+    if current_app.config.get("DATABASE_BACKEND") == "postgres":
+        from extensions import db
+        from models.relational import Course, TeacherAssignment, User
 
-    teacher = mongo.db.users.find_one(
-        {"user_id": teacher_id, "role": "Teacher"}, {"_id": 0, "password": 0}
-    )
+        admin, department = _relational_admin_context()
+        if not admin or not department:
+            return jsonify({"msg": "No department assigned to this admin"}), 403
+        teacher = User.query.filter_by(
+            organization_id=admin.organization_id,
+            department_id=department.id,
+            public_id=str(teacher_id),
+            role="Teacher",
+        ).first()
+        if not teacher:
+            return jsonify({"msg": "Teacher not found"}), 404
 
-    if not teacher:
-        return jsonify({"msg": "Teacher not found"}), 404
-
-    assignments = list(
-        mongo.db.teacher_assignments.find({"teacher_id": teacher_id}, {"_id": 0})
-    )
-
-    # 🔥 GET DEPARTMENT NAME
-    dept = mongo.db.departments.find_one(
-        {"department_key": teacher.get("department_key")}, {"_id": 0, "name": 1}
-    )
-    teacher["department_name"] = dept.get("name") if dept else "—"
-
-    courses = []
-    seen = set()  # 🔥 prevent duplicates
-
-    for a in assignments:
-
-        course_id = a.get("course_id")
-
-        if not course_id or course_id in seen:
-            continue  # skip invalid / duplicate
-
-        course = mongo.db.courses.find_one({"course_id": course_id}, {"_id": 0})
-
-        if course:
-            courses.append(course)
-            seen.add(course_id)
-
-    return (
-        jsonify(
+        courses = (
+            db.session.query(Course)
+            .join(
+                TeacherAssignment,
+                (TeacherAssignment.course_id == Course.id)
+                & (TeacherAssignment.organization_id == Course.organization_id),
+            )
+            .filter(
+                TeacherAssignment.organization_id == admin.organization_id,
+                TeacherAssignment.teacher_id == teacher.id,
+                Course.department_id == department.id,
+            )
+            .order_by(Course.name)
+            .all()
+        )
+        return jsonify(
             {
-                "teacher": teacher,
-                "courses": courses,
+                "teacher": {
+                    "user_id": teacher.public_id or str(teacher.id),
+                    "full_name": teacher.full_name,
+                    "email": teacher.email,
+                    "role": teacher.role,
+                    "department_key": department.code,
+                    "department_id": str(department.id),
+                    "department_name": department.name,
+                    "is_active": teacher.is_active,
+                    "max_load": (teacher.profile or {}).get("max_load", 6),
+                    "created_at": teacher.created_at,
+                    "profile": teacher.profile or {},
+                },
+                "courses": [
+                    {
+                        "course_id": course.code,
+                        "course_name": course.name,
+                        "name": course.name,
+                        "code": course.code,
+                        "department_key": department.code,
+                        "description": course.description,
+                        "credits": course.credits,
+                        "is_active": course.is_active,
+                    }
+                    for course in courses
+                ],
                 "teaching_load": {
                     "courses": len(courses),
-                    "max": teacher.get("max_load", 6),
+                    "max": (teacher.profile or {}).get("max_load", 6),
                 },
             }
-        ),
-        200,
-    )
+        ), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2568,7 +2188,6 @@ def teacher_details(teacher_id):
 @jwt_required()
 @role_required("Admin")
 def teacher_stats():
-
     jwt_sub = get_jwt_identity()
     admin_user_id = jwt_sub if isinstance(jwt_sub, str) else jwt_sub.get("user_id")
 
@@ -2577,39 +2196,40 @@ def teacher_stats():
     if not dept_key:
         return jsonify({"msg": "No department assigned"}), 403
 
-    # ✅ ONLY THIS DEPARTMENT
-    total = mongo.db.users.count_documents(
-        {"role": "Teacher", "department_key": dept_key}
-    )
+    if current_app.config.get("DATABASE_BACKEND") == "postgres":
+        from extensions import db
+        from models.relational import Course, TeacherAssignment, User
 
-    assignments = list(
-        mongo.db.teacher_assignments.find(
-            {"department_key": dept_key}, {"_id": 0, "teacher_id": 1, "course_id": 1}
+        admin, department = _relational_admin_context()
+        if not admin or not department:
+            return jsonify({"msg": "No department assigned"}), 403
+        total = User.query.filter_by(
+            organization_id=admin.organization_id,
+            department_id=department.id,
+            role="Teacher",
+        ).count()
+        assigned = (
+            db.session.query(TeacherAssignment.teacher_id)
+            .join(
+                Course,
+                (Course.id == TeacherAssignment.course_id)
+                & (Course.organization_id == TeacherAssignment.organization_id),
+            )
+            .filter(
+                TeacherAssignment.organization_id == admin.organization_id,
+                Course.department_id == department.id,
+            )
+            .distinct()
+            .count()
         )
-    )
-
-    valid_teacher_ids = set()
-
-    for a in assignments:
-        course = mongo.db.courses.find_one(
-            {"course_id": a["course_id"], "department_key": dept_key}
-        )
-        if course:
-            valid_teacher_ids.add(a["teacher_id"])
-
-    assigned = len(valid_teacher_ids)
-    unassigned = max(total - assigned, 0)
-
-    return (
-        jsonify(
+        return jsonify(
             {
                 "total_teachers": total,
                 "assigned_teachers": assigned,
-                "unassigned_teachers": unassigned,
+                "unassigned_teachers": max(total - assigned, 0),
             }
-        ),
-        200,
-    )
+        ), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2664,35 +2284,7 @@ def get_courses():
                 ],
             }
         ), 200
-    print("ADMIN DEPT:", dept_key)
-
-    courses = list(
-        mongo.db.courses.find(
-            {"department_key": dept_key},
-            {
-                "_id": 0,
-                "course_id": 1,
-                "name": 1,
-                "code": 1,
-                "year_sem_name": 1,
-                "created_at": 1,
-            },
-        )
-    )
-
-    # 🔥 Add teacher count per course (very useful for UI)
-    for c in courses:
-
-        teacher_count = mongo.db.teacher_assignments.count_documents(
-            {"course_id": c["course_id"]}
-        )
-
-        c["teachers_assigned"] = teacher_count
-
-        if c.get("created_at"):
-            c["created_at"] = c["created_at"].isoformat()
-
-    return jsonify({"status": "ok", "courses": courses}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # -------------------------
@@ -2788,36 +2380,7 @@ def update_teacher():
         return jsonify(
             {"status": "ok", "msg": "Teacher updated successfully"}
         ), 200
-
-    teacher = mongo.db.users.find_one({
-        "user_id": teacher_id,
-        "role": "Teacher",
-        "department_key": dept_key
-    })
-
-    if not teacher:
-        return jsonify({"msg": "Teacher not found"}), 404
-
-    update_fields = {}
-
-    if full_name:
-        update_fields["full_name"] = full_name
-
-    if email:
-        update_fields["email"] = email
-
-    if max_load is not None:
-        update_fields["max_load"] = int(max_load)
-
-    mongo.db.users.update_one(
-        {"user_id": teacher_id},
-        {"$set": update_fields}
-    )
-
-    return jsonify({
-        "status": "ok",
-        "msg": "Teacher updated successfully"
-    }), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
     
     
 @admin_bp.route("/change-teacher-password", methods=["PUT"])
@@ -2872,21 +2435,4 @@ def change_teacher_password():
             current_app.logger.exception("PostgreSQL teacher password update failed")
             return jsonify({"msg": "Password could not be updated"}), 500
         return jsonify({"status": "ok", "msg": "Password updated"}), 200
-
-    teacher = mongo.db.users.find_one({
-        "user_id": teacher_id,
-        "role": "Teacher",
-        "department_key": dept_key
-    })
-
-    if not teacher:
-        return jsonify({"msg": "Teacher not found"}), 404
-
-    hashed = hash_password(password)
-
-    mongo.db.users.update_one(
-        {"user_id": teacher_id},
-        {"$set": {"password": hashed}}
-    )
-
-    return jsonify({"status": "ok", "msg": "Password updated"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503

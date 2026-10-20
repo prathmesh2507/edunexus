@@ -2,8 +2,7 @@ from flask import Blueprint, request, jsonify, send_file, current_app, g
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
-from bson import json_util
-from extensions import bcrypt, db, mongo
+from extensions import bcrypt, db
 from models.relational import (
     AcademicPeriod,
     AuditEvent,
@@ -14,9 +13,8 @@ from models.relational import (
 )
 from middleware.auth_middleware import role_required
 from datetime import datetime
-from bson import ObjectId
 import random, string, io, json, os
-from bson.errors import InvalidId
+import secrets
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from docx import Document
@@ -26,6 +24,10 @@ from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, 
 from reportlab.lib import colors
 from utils.backup_scheduler import schedule_backup
 from services.auth_service import revoke_user_sessions
+from services.account_lifecycle import (
+    deliver_account_activation,
+    issue_activation_token,
+)
 
 
 manager_bp = Blueprint("manager_bp", __name__)
@@ -73,18 +75,6 @@ def _serialize_department(department):
         "description": settings.get("description", ""),
         "department_key": department.code,
         "created_at": department.created_at,
-    }
-
-
-def generate_backup():
-    excluded = {"sessions", "refresh_tokens", "backups", "safety_backups"}
-    collections = [
-        name for name in mongo.db.list_collection_names()
-        if not name.startswith("system.") and name not in excluded
-    ]
-    return {
-        name: list(mongo.db[name].find({}))
-        for name in collections
     }
 
 
@@ -152,39 +142,7 @@ def create_department():
                 "department_key": department_key,
             }
         ), 201
-
-    existing = mongo.db.departments.find_one({"name": name})
-    if existing:
-        return jsonify({"msg": "Department already exists"}), 400
-
-    department_key = generate_department_key(name)
-    department = {
-        "name": name.strip(),
-        "description": description.strip(),
-        "department_key": department_key,
-        "created_at": datetime.utcnow(),
-    }
-
-    mongo.db.departments.insert_one(department)
-    mongo.db.logs.insert_one(
-        {
-            "action": "Department Created",
-            "name": name,
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "msg": "Department created successfully",
-                "department_key": department_key,
-            }
-        ),
-        201,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -207,8 +165,7 @@ def get_departments():
         return jsonify(
             {"departments": [_serialize_department(item) for item in departments]}
         ), 200
-    departments = list(mongo.db.departments.find({}, {"_id": 0}))
-    return jsonify({"departments": departments}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -255,43 +212,7 @@ def assign_admin():
                 "msg": f"Admin {admin_id} assigned to {department.name}",
             }
         ), 200
-
-    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
-    if not admin:
-        return jsonify({"msg": "Invalid admin_id or not an Admin"}), 404
-
-    department = mongo.db.departments.find_one({"department_key": department_key})
-    if not department:
-        return jsonify({"msg": "Invalid department_key"}), 404
-
-    mongo.db.departments.update_one(
-        {"department_key": department_key}, {"$set": {"assigned_admin": admin_id}}
-    )
-    
-    mongo.db.users.update_one(
-    {"user_id": admin_id},
-    {"$set": {"department_key": department_key}}
-)
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Admin Assigned",
-            "admin_id": admin_id,
-            "department_key": department_key,
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "msg": f'Admin {admin_id} assigned to {department["name"]}',
-            }
-        ),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -361,41 +282,7 @@ def create_year_sem():
                 },
             }
         ), 201
-
-    department = mongo.db.departments.find_one({"department_key": department_key})
-    if not department:
-        return jsonify({"msg": "Invalid department_key"}), 404
-
-    year_sem = {
-        "department_key": department_key,
-        "name": name,
-        "type": type_,
-        "start_month": start_month,
-        "end_month": end_month,
-        "created_at": datetime.utcnow(),
-    }
-
-    mongo.db.years_sems.insert_one(year_sem)
-    mongo.db.logs.insert_one(
-        {
-            "action": f"{type_.capitalize()} Created",
-            "name": name,
-            "department_key": department_key,
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "msg": f'{type_.capitalize()} "{name}" created under {department["name"]}',
-                "data": year_sem,
-            }
-        ),
-        201,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -446,9 +333,7 @@ def view_users():
                 ],
             }
         ), 200
-
-    users = list(mongo.db.users.find({"role": role}, {"_id": 0, "password": 0}))
-    return jsonify({"count": len(users), "users": users}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -476,24 +361,7 @@ def manager_dashboard():
             "librarians": users.filter_by(role="Librarian").count(),
         }
         return jsonify({"status": "ok", "stats": stats}), 200
-
-    total_departments = mongo.db.departments.count_documents({})
-    total_users = mongo.db.users.count_documents({})
-    total_admins = mongo.db.users.count_documents({"role": "Admin"})
-    total_teachers = mongo.db.users.count_documents({"role": "Teacher"})
-    total_students = mongo.db.users.count_documents({"role": "Student"})
-    total_librarians = mongo.db.users.count_documents({"role": "Librarian"})
-
-    stats = {
-        "total_departments": total_departments,
-        "total_users": total_users,
-        "admins": total_admins,
-        "teachers": total_teachers,
-        "students": total_students,
-        "librarians": total_librarians,
-    }
-
-    return jsonify({"status": "ok", "stats": stats}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -528,8 +396,7 @@ def view_logs():
                 ]
             }
         ), 200
-    logs = list(mongo.db.logs.find({}, {"_id": 0}).sort("timestamp", -1).limit(25))
-    return jsonify({"logs": logs}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -562,20 +429,7 @@ def analytics():
                 ],
             }
         ), 200
-
-    active_users = list(
-        mongo.db.users.find({}, {"_id": 0, "user_id": 1, "role": 1, "email": 1})
-    )
-    return (
-        jsonify(
-            {
-                "active_count": len(active_users),
-                "timestamp": datetime.utcnow(),
-                "users": active_users,
-            }
-        ),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -587,14 +441,36 @@ def analytics():
 def backup_data():
     if current_app.config.get("DATABASE_BACKEND") == "postgres":
         fmt = request.args.get("format", "dump").lower()
+        if fmt == "files":
+            try:
+                from services.postgres_backup import (
+                    apply_backup_retention,
+                    create_file_backup,
+                )
+
+                backup = create_file_backup()
+                apply_backup_retention()
+                return send_file(
+                    backup.file_path,
+                    as_attachment=True,
+                    download_name=os.path.basename(backup.file_path),
+                    mimetype="application/octet-stream",
+                )
+            except Exception:
+                current_app.logger.exception("Uploaded-file backup creation failed")
+                return jsonify({"error": "Uploaded-file backup creation failed"}), 500
         if fmt not in {"dump", "custom"}:
             return jsonify(
-                {"error": "PostgreSQL database backups require format=dump"}
+                {"error": "Supported backup formats are dump and files"}
             ), 400
         try:
-            from services.postgres_backup import create_postgres_backup
+            from services.postgres_backup import (
+                apply_backup_retention,
+                create_postgres_backup,
+            )
 
             backup = create_postgres_backup()
+            apply_backup_retention()
             return send_file(
                 backup.file_path,
                 as_attachment=True,
@@ -604,245 +480,18 @@ def backup_data():
         except Exception:
             current_app.logger.exception("PostgreSQL backup creation failed")
             return jsonify({"error": "PostgreSQL backup creation failed"}), 500
-
-    fmt = request.args.get("format", "json").lower()
-    backup = generate_backup()
-
-    mongo.db.logs.insert_one(
-        {
-            "action": f"Backup downloaded ({fmt})",
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    # -------------------------
-    # JSON BACKUP (FULL DATA)
-    # -------------------------
-    if fmt == "json":
-        buffer = io.BytesIO(json_util.dumps(backup, indent=4).encode("utf-8"))
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name="backup.json",
-            mimetype="application/json",
-        )
-
-    # =========================================================
-    # 🔥 FIX 2: CLEAN LOGS FOR VISUAL EXPORTS
-    # =========================================================
-    cleaned_backup = {}
-
-    for section, records in backup.items():
-        if section == "logs":
-            cleaned_records = []
-            for r in records:
-                r = dict(r)
-                r.pop("info", None)
-                r.pop("updated_fields", None)
-                cleaned_records.append(r)
-            cleaned_backup[section] = cleaned_records
-        else:
-            cleaned_backup[section] = records
-
-    # -------------------------
-    # PDF BACKUP
-    # -------------------------
-    if fmt == "pdf":
-        buffer = io.BytesIO()
-
-        doc = SimpleDocTemplate(
-            buffer,
-            pagesize=A4,
-            rightMargin=30,
-            leftMargin=30,
-            topMargin=60,
-            bottomMargin=40,
-        )
-
-        styles = getSampleStyleSheet()
-        elements = []
-        header = report_header()
-
-        elements.append(
-            Paragraph(
-                f"<b>{header['system']} – System Backup Report</b>",
-                styles["Title"],
-            )
-        )
-        elements.append(Spacer(1, 12))
-
-        elements.append(
-            Paragraph(
-                f"Generated by: {header['generated_by']}<br/>"
-                f"Generated at: {header['generated_at']}",
-                styles["Normal"],
-            )
-        )
-        elements.append(Spacer(1, 24))
-
-        for section, records in cleaned_backup.items():
-            elements.append(
-                Paragraph(
-                    f"<b>{section.upper()}</b> ({len(records)} records)",
-                    styles["Heading2"],
-                )
-            )
-            elements.append(Spacer(1, 10))
-
-            if not records:
-                elements.append(Paragraph("No records found.", styles["Normal"]))
-                elements.append(Spacer(1, 20))
-                continue
-
-            headers = list({k for r in records for k in r.keys()})
-            table_data = [headers]
-
-            for r in records:
-                row = []
-                for h in headers:
-                    val = r.get(h, "")
-                    if isinstance(val, datetime):
-                        val = val.strftime("%Y-%m-%d %H:%M")
-                    elif isinstance(val, (dict, list)):
-                        val = json.dumps(val)
-                    row.append(str(val))
-                table_data.append(row)
-
-            table = Table(table_data, repeatRows=1)
-            table.setStyle(
-                TableStyle(
-                    [
-                        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2c2c2c")),
-                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                        ("FONTNAME", (0, 1), (-1, -1), "Helvetica"),
-                        # 🔥 FIX 3
-                        ("FONTSIZE", (0, 0), (-1, -1), 7),
-                        ("WORDWRAP", (0, 0), (-1, -1), True),
-                        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                        ("BOTTOMPADDING", (0, 0), (-1, 0), 8),
-                    ]
-                )
-            )
-
-            elements.append(table)
-            elements.append(Spacer(1, 30))
-
-        def on_page(canvas, doc):
-            canvas.setFont("Helvetica", 9)
-            canvas.drawString(30, A4[1] - 40, f"{header['system']} – Backup Report")
-            canvas.drawRightString(A4[0] - 30, 20, f"Page {doc.page}")
-
-        doc.build(elements, onFirstPage=on_page, onLaterPages=on_page)
-        buffer.seek(0)
-
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name="backup_report.pdf",
-            mimetype="application/pdf",
-        )
-
-    # -------------------------
-    # DOCX BACKUP
-    # -------------------------
-    elif fmt == "docx":
-        doc = Document()
-        header = report_header()
-
-        doc.add_heading(f"{header['system']} – System Backup", 0)
-        doc.add_paragraph(f"Generated by: {header['generated_by']}")
-        doc.add_paragraph(f"Generated at: {header['generated_at']}")
-
-        for section, records in cleaned_backup.items():
-            doc.add_heading(section.upper(), level=1)
-            doc.add_paragraph(f"Total records: {len(records)}")
-
-            if not records:
-                continue
-
-            table = doc.add_table(rows=1, cols=len(records[0]))
-            table.style = "Light Grid"
-
-            for i, key in enumerate(records[0].keys()):
-                table.rows[0].cells[i].text = key
-
-            for r in records[:20]:
-                row = table.add_row().cells
-                for i, val in enumerate(r.values()):
-                    row[i].text = str(val)
-
-        buffer = io.BytesIO()
-        doc.save(buffer)
-        buffer.seek(0)
-
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name="backup_report.docx",
-            mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        )
-
-    # -------------------------
-    # XLSX BACKUP
-    # -------------------------
-    elif fmt == "xlsx":
-        wb = Workbook()
-        wb.remove(wb.active)
-
-        for section, records in cleaned_backup.items():
-            if not records:
-                continue
-
-            ws = wb.create_sheet(section[:31])
-
-            headers = list({k for r in records for k in r.keys()})
-            ws.append(headers)
-
-            for r in records:
-                row = []
-                for h in headers:
-                    val = r.get(h, "")
-                    if isinstance(val, datetime):
-                        val = val.strftime("%Y-%m-%d %H:%M")
-                    elif isinstance(val, (dict, list)):
-                        val = json.dumps(val)
-                    row.append(val)
-                ws.append(row)
-
-        buffer = io.BytesIO()
-        wb.save(buffer)
-        buffer.seek(0)
-
-        return send_file(
-            buffer,
-            as_attachment=True,
-            download_name="backup_report.xlsx",
-            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/backup/config", methods=["GET"])
 @jwt_required()
 @role_required("Manager")
 def backup_config():
-    if current_app.config.get("DATABASE_BACKEND") == "postgres":
-        return jsonify(
-            {
-                "backend": "postgres",
-                "formats": ["dump"],
-                "restore_enabled": bool(
-                    current_app.config.get("DATABASE_RESTORE_URL")
-                ),
-            }
-        ), 200
     return jsonify(
         {
-            "backend": "mongodb",
-            "formats": ["json", "pdf", "xlsx", "docx"],
-            "restore_enabled": True,
+            "backend": "postgres",
+            "formats": ["dump", "files"],
+            "restore_enabled": bool(current_app.config.get("DATABASE_RESTORE_URL")),
         }
     ), 200
 
@@ -889,12 +538,10 @@ def backup_history():
 @jwt_required()
 @role_required("Manager")
 def restore_backup():
-    postgres_mode = current_app.config.get("DATABASE_BACKEND") == "postgres"
-    if postgres_mode:
-        request.max_content_length = current_app.config.get(
-            "POSTGRES_RESTORE_MAX_BYTES",
-            1024 * 1024 * 1024,
-        )
+    request.max_content_length = current_app.config.get(
+        "POSTGRES_RESTORE_MAX_BYTES",
+        1024 * 1024 * 1024,
+    )
     file = request.files.get("file")
     confirm_phrase = request.form.get("confirm_phrase")
 
@@ -904,138 +551,149 @@ def restore_backup():
     if not file:
         return jsonify({"error": "Backup file required"}), 400
 
-    if postgres_mode:
-        target_url = current_app.config.get("DATABASE_RESTORE_URL")
-        if not target_url:
-            return jsonify(
-                {
-                    "error": (
-                        "Restore is disabled until DATABASE_RESTORE_URL points to "
-                        "a separate staging database."
-                    )
-                }
-            ), 503
-        if not file.filename or not file.filename.lower().endswith(".dump"):
-            return jsonify(
-                {"error": "PostgreSQL restore requires a validated .dump backup"}
-            ), 400
-        if (
-            file.content_length
-            and file.content_length
-            > current_app.config.get("POSTGRES_RESTORE_MAX_BYTES", 1024 * 1024 * 1024)
-        ):
-            return jsonify({"error": "File too large"}), 400
-
-        import os
-        import tempfile
-
-        record = BackupRecord(
-            organization_id=getattr(g, "organization_id", None),
-            backup_type="postgresql-restore",
-            status="started",
-            created_by_id=getattr(g, "user_id", None),
-        )
-        db.session.add(record)
-        db.session.commit()
-        temporary_path = None
-        try:
-            with tempfile.NamedTemporaryFile(
-                prefix="edunexus-restore-",
-                suffix=".dump",
-                dir=current_app.instance_path,
-                delete=False,
-            ) as temporary:
-                temporary_path = temporary.name
-                file.save(temporary)
-            record.file_path = "uploaded backup"
-            record.size_bytes = os.path.getsize(temporary_path)
-            from services.postgres_backup import restore_postgres_backup
-
-            restore_postgres_backup(temporary_path, target_url)
-            record.status = "completed"
-            db.session.commit()
-            return jsonify(
-                {
-                    "status": "ok",
-                    "message": "Backup restored to the configured staging database.",
-                }
-            ), 200
-        except ValueError as error:
-            db.session.rollback()
-            record.status = "failed"
-            record.error_message = str(error)[:2000]
-            db.session.commit()
-            return jsonify({"error": str(error)}), 400
-        except Exception:
-            db.session.rollback()
-            record.status = "failed"
-            record.error_message = "PostgreSQL staging restore failed"
-            db.session.commit()
-            current_app.logger.exception("PostgreSQL staging restore failed")
-            return jsonify({"error": "PostgreSQL staging restore failed"}), 500
-        finally:
-            if temporary_path and os.path.exists(temporary_path):
-                os.unlink(temporary_path)
-
-    if not file.filename.endswith(".json"):
-        return jsonify({"error": "Only JSON allowed"}), 400
-
-    if file.content_length and file.content_length > 10 * 1024 * 1024:
+    target_url = current_app.config.get("DATABASE_RESTORE_URL")
+    if not target_url:
+        return jsonify(
+            {
+                "error": (
+                    "Restore is disabled until DATABASE_RESTORE_URL points to "
+                    "a separate staging database."
+                )
+            }
+        ), 503
+    if not file.filename or not file.filename.lower().endswith(".dump"):
+        return jsonify(
+            {"error": "PostgreSQL restore requires a validated .dump backup"}
+        ), 400
+    if (
+        file.content_length
+        and file.content_length
+        > current_app.config.get("POSTGRES_RESTORE_MAX_BYTES", 1024 * 1024 * 1024)
+    ):
         return jsonify({"error": "File too large"}), 400
 
+    import os
+    import tempfile
+
+    record = BackupRecord(
+        organization_id=getattr(g, "organization_id", None),
+        backup_type="postgresql-restore",
+        status="started",
+        created_by_id=getattr(g, "user_id", None),
+    )
+    db.session.add(record)
+    db.session.commit()
+    temporary_path = None
     try:
-        backup = json_util.loads(file.read())
-    except (ValueError, TypeError):
-        return jsonify({"error": "Invalid JSON file"}), 400
+        with tempfile.NamedTemporaryFile(
+            prefix="edunexus-restore-",
+            suffix=".dump",
+            dir=current_app.instance_path,
+            delete=False,
+        ) as temporary:
+            temporary_path = temporary.name
+            file.save(temporary)
+        record.file_path = "uploaded backup"
+        record.size_bytes = os.path.getsize(temporary_path)
+        from services.postgres_backup import restore_postgres_backup
 
-    if not isinstance(backup, dict) or not backup:
-        return jsonify({"error": "Invalid backup structure"}), 400
-    allowed_collections = set(mongo.db.list_collection_names()) | {
-        "users", "departments", "years_sems", "courses", "teacher_assignments",
-        "attendance", "marks", "resources", "announcements", "messages",
-        "update_requests", "books", "book_issues", "book_fines", "backup_settings",
-        "logs",
-    }
-    if any(
-        collection not in allowed_collections
-        or collection.startswith("system.")
-        or not isinstance(records, list)
-        for collection, records in backup.items()
-    ):
-        return jsonify({"error": "Backup contains unsupported collection data"}), 400
-    required_collections = {"users", "departments", "years_sems", "logs"}
-    if not required_collections.issubset(backup):
-        return jsonify({"error": "Backup is missing required system collections"}), 400
+        restore_postgres_backup(temporary_path, target_url)
+        record.status = "completed"
+        db.session.commit()
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "Backup restored to the configured staging database.",
+            }
+        ), 200
+    except ValueError as error:
+        db.session.rollback()
+        record.status = "failed"
+        record.error_message = str(error)[:2000]
+        db.session.commit()
+        return jsonify({"error": str(error)}), 400
+    except Exception:
+        db.session.rollback()
+        record.status = "failed"
+        record.error_message = "PostgreSQL staging restore failed"
+        db.session.commit()
+        current_app.logger.exception("PostgreSQL staging restore failed")
+        return jsonify({"error": "PostgreSQL staging restore failed"}), 500
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
 
-    # 🔥 Auto safety backup
-    safety_backup = generate_backup()
-    mongo.db.safety_backups.insert_one({
-        "data": safety_backup,
-        "created_at": datetime.utcnow(),
-        "created_by": get_jwt_identity()
-    })
 
-    # 🔥 Perform restore
-    mongo.db.sessions.delete_many({})
-    mongo.db.refresh_tokens.delete_many({})
-    for collection, records in backup.items():
-        mongo.db[collection].delete_many({})
-        if records:
-            mongo.db[collection].insert_many(records)
+@manager_bp.route("/restore-files", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def restore_files():
+    request.max_content_length = current_app.config.get(
+        "POSTGRES_RESTORE_MAX_BYTES",
+        1024 * 1024 * 1024,
+    )
+    file = request.files.get("file")
+    target_directory = current_app.config.get("FILE_RESTORE_DIRECTORY")
+    if not target_directory:
+        return jsonify(
+            {"error": "FILE_RESTORE_DIRECTORY must point to a separate staging path"}
+        ), 503
+    if request.form.get("confirm_phrase", "").strip() != "RESTORE_EDUNEXUS_FILES":
+        return jsonify({"error": "Invalid confirmation phrase"}), 400
+    if not file or not file.filename:
+        return jsonify({"error": "File backup required"}), 400
+    if not file.filename.lower().endswith((".tar", ".tar.enc")):
+        return jsonify({"error": "File restore requires a tar archive"}), 400
 
-    mongo.db.logs.insert_one({
-        "action": "System restored from backup",
-        "performed_by": get_jwt_identity(),
-        "timestamp": datetime.utcnow(),
-        "level": "critical"
-    })
-    
-    return jsonify({
-        "status": "ok",
-        "message": "System restored successfully"
-    }), 200
-    
-    
+    import tempfile
+    from services.postgres_backup import restore_file_backup
+
+    record = BackupRecord(
+        organization_id=getattr(g, "organization_id", None),
+        backup_type="uploaded-files-restore",
+        status="started",
+        created_by_id=getattr(g, "user_id", None),
+    )
+    db.session.add(record)
+    db.session.commit()
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            prefix="edunexus-files-restore-",
+            suffix=".tar.enc" if file.filename.lower().endswith(".enc") else ".tar",
+            dir=current_app.instance_path,
+            delete=False,
+        ) as temporary:
+            temporary_path = temporary.name
+            file.save(temporary)
+        record.size_bytes = os.path.getsize(temporary_path)
+        restored_path = restore_file_backup(temporary_path, target_directory)
+        record.file_path = str(restored_path)
+        record.status = "completed"
+        db.session.commit()
+        return jsonify(
+            {
+                "status": "ok",
+                "message": "Uploaded files restored to the configured staging directory.",
+            }
+        ), 200
+    except ValueError as error:
+        db.session.rollback()
+        record.status = "failed"
+        record.error_message = str(error)[:2000]
+        db.session.commit()
+        return jsonify({"error": str(error)}), 400
+    except Exception:
+        db.session.rollback()
+        record.status = "failed"
+        record.error_message = "Uploaded-file staging restore failed"
+        db.session.commit()
+        current_app.logger.exception("Uploaded-file staging restore failed")
+        return jsonify({"error": "Uploaded-file staging restore failed"}), 500
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.unlink(temporary_path)
+
 
 # ------------------------------
 #  SET BACKUP SCHEDULE
@@ -1089,33 +747,7 @@ def set_backup_schedule():
             )
             return jsonify({"error": "Unable to configure backup schedule"}), 500
         return jsonify({"status": "ok"}), 200
-
-    mongo.db.backup_settings.update_one(
-        {"_id": "system"},
-        {
-            "$set": {
-                "enabled": True,
-                "frequency": frequency,
-                "time": time,
-                "updated_at": datetime.utcnow(),
-            }
-        },
-        upsert=True,
-    )
-    try:
-        schedule_backup(app, frequency, time, app.config["BACKUP_JOB"])
-    except (KeyError, ValueError) as error:
-        return jsonify({"error": str(error)}), 500
-
-    mongo.db.logs.insert_one(
-        {
-            "action": f"Backup schedule set ({frequency} at {time})",
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return jsonify({"status": "ok"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -1141,16 +773,7 @@ def get_backup_schedule():
                 }
             }
         ), 200
-
-    settings = mongo.db.backup_settings.find_one({"_id": "system"}, {"_id": 0})
-    if settings is None:
-        enabled = current_app.config.get("AUTO_BACKUP_ENABLED", False)
-        settings = {
-            "enabled": enabled,
-            "frequency": "daily",
-            "time": "00:00",
-        }
-    return jsonify({"settings": settings}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/profile", methods=["GET"])
@@ -1175,11 +798,7 @@ def manager_profile():
                 }
             }
         ), 200
-    user_id = get_jwt_identity()
-    user = mongo.db.users.find_one({"user_id": user_id}, {"_id": 0, "password": 0})
-    if not user:
-        return jsonify({"error": "User not found"}), 404
-    return jsonify({"user": user}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/role-distribution", methods=["GET"])
@@ -1200,13 +819,7 @@ def role_distribution():
                 },
             }
         ), 200
-
-    result = {}
-
-    for r in roles:
-        result[r.lower()] = mongo.db.users.count_documents({"role": r})
-
-    return jsonify({"status": "ok", "roles": result}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/student-distribution", methods=["GET"])
@@ -1233,19 +846,7 @@ def student_distribution():
             for department in departments
         }
         return jsonify({"status": "ok", "distribution": output}), 200
-
-    departments = mongo.db.departments.find(
-        {}, {"_id": 0, "name": 1, "department_key": 1}
-    )
-    output = {}
-
-    for d in departments:
-        count = mongo.db.users.count_documents(
-            {"role": "Student", "department_key": d["department_key"]}
-        )
-        output[d["name"]] = count
-
-    return jsonify({"status": "ok", "distribution": output}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ----------------------------------------------
@@ -1291,28 +892,7 @@ def delete_department():
         return jsonify(
             {"status": "ok", "msg": "Department deleted successfully"}
         ), 200
-
-    # Check department exists
-    department = mongo.db.departments.find_one({"department_key": department_key})
-    if not department:
-        return jsonify({"msg": "Department not found"}), 404
-
-    # Delete department
-    mongo.db.departments.delete_one({"department_key": department_key})
-
-    # Also delete related years/sems
-    mongo.db.years_sems.delete_many({"department_key": department_key})
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Department Deleted",
-            "department_key": department_key,
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return jsonify({"status": "ok", "msg": "Department deleted successfully"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/years-sems/<department_key>", methods=["GET"])
@@ -1350,31 +930,7 @@ def get_years_sems(department_key):
                 ],
             }
         ), 200
-
-    dept = mongo.db.departments.find_one(
-        {"department_key": department_key}, {"_id": 0, "name": 1, "department_key": 1}
-    )
-
-    if not dept:
-        return jsonify({"error": "Department not found"}), 404
-
-    years_cursor = mongo.db.years_sems.find({"department_key": department_key})
-
-    years = []
-    for y in years_cursor:
-        y["_id"] = str(y["_id"])  # ✅ convert ObjectId
-        years.append(y)
-
-    return (
-        jsonify(
-            {
-                "department_key": department_key,
-                "department_name": dept.get("name"),
-                "years": years,
-            }
-        ),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/year-sem", methods=["PUT"])
@@ -1437,35 +993,7 @@ def update_year_sem():
         return jsonify(
             {"message": "Updated successfully", "updated_fields": updated_fields}
         ), 200
-
-    try:
-        object_id = ObjectId(doc_id)
-    except InvalidId:
-        return jsonify({"error": "Invalid Year/Sem ID format"}), 400
-
-    existing = mongo.db.years_sems.find_one({"_id": object_id})
-    if not existing:
-        return jsonify({"error": "Year/Sem not found", "debug": {"id": doc_id}}), 404
-
-    update_fields = {}
-    if "name" in data:
-        update_fields["name"] = data["name"]
-
-    if doc_type == "year":
-        if "start_month" in data:
-            update_fields["start_month"] = data["start_month"]
-        if "end_month" in data:
-            update_fields["end_month"] = data["end_month"]
-
-    if not update_fields:
-        return jsonify({"error": "No valid fields to update"}), 400
-
-    mongo.db.years_sems.update_one({"_id": object_id}, {"$set": update_fields})
-
-    return (
-        jsonify({"message": "Updated successfully", "updated_fields": update_fields}),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/year-sem", methods=["DELETE"])
@@ -1510,17 +1038,7 @@ def delete_year_sem():
             current_app.logger.exception("PostgreSQL academic period deletion failed")
             return jsonify({"error": "Academic period deletion failed"}), 500
         return jsonify({"message": "Deleted successfully"}), 200
-
-    try:
-        result = mongo.db.years_sems.delete_one({"_id": ObjectId(doc_id)})
-
-        if result.deleted_count == 0:
-            return jsonify({"error": "Document not found"}), 404
-
-        return jsonify({"message": "Deleted successfully"}), 200
-
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ------------------------------
@@ -1572,27 +1090,7 @@ def update_department():
         return jsonify(
             {"status": "ok", "msg": "Department updated successfully"}
         ), 200
-
-    department = mongo.db.departments.find_one({"department_key": department_key})
-
-    if not department:
-        return jsonify({"msg": "Department not found"}), 404
-
-    mongo.db.departments.update_one(
-        {"department_key": department_key},
-        {"$set": {"name": name.strip(), "description": description.strip()}},
-    )
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Department Updated",
-            "department_key": department_key,
-            "by": "Manager",
-            "timestamp": datetime.utcnow(),
-        }
-    )
-
-    return jsonify({"status": "ok", "msg": "Department updated successfully"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # ===============================
@@ -1643,58 +1141,7 @@ def get_admins():
                 ],
             }
         ), 200
-
-    # 1️⃣ Fetch all Admin users
-    admins = list(
-        mongo.db.users.find(
-            {"role": "Admin"},
-            {
-                "_id": 0,  # ❌ internal id not needed
-                "user_id": 1,  # ✅ PRIMARY ID
-                "full_name": 1,
-                "email": 1,
-                "role": 1,
-                "is_active": 1,
-            },
-        )
-    )
-
-    # 2️⃣ Fetch department assignments
-    departments = list(
-        mongo.db.departments.find(
-            {"assigned_admin": {"$exists": True}},
-            {"_id": 0, "department_key": 1, "name": 1, "assigned_admin": 1},
-        )
-    )
-
-    # 3️⃣ Build admin → department map
-    dept_map = {
-        d["assigned_admin"]: {
-            "department_key": d["department_key"],
-            "department_name": d["name"],
-        }
-        for d in departments
-    }
-
-    # 4️⃣ Final response
-    result = []
-    for a in admins:
-        admin_id = a.get("user_id")
-        dept = dept_map.get(admin_id)
-
-        result.append(
-            {
-                "id": admin_id,  # ✅ user_id = admin id
-                "name": a.get("full_name"),
-                "email": a.get("email"),
-                "role": a.get("role"),
-                "is_active": a.get("is_active", True),
-                "department_key": dept["department_key"] if dept else None,
-                "department_name": dept["department_name"] if dept else None,
-            }
-        )
-
-    return jsonify({"status": "ok", "admins": result}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # =================================
@@ -1710,7 +1157,10 @@ def create_admin():
 
     full_name = (data.get("full_name") or "").strip()
     email = (data.get("email") or "").strip().lower()
-    password = data.get("password") or ""
+    if "password" in data:
+        return jsonify(
+            {"error": "The account holder sets their password through the activation email"}
+        ), 422
 
     # -----------------------------
     # Validations
@@ -1721,8 +1171,6 @@ def create_admin():
     if not email:
         return jsonify({"error": "Email is required"}), 422
 
-    if not password or len(password) < 6:
-        return jsonify({"error": "Password must be at least 6 characters"}), 422
     if _postgres_enabled():
         organization_id = getattr(g, "organization_id", None)
         if not organization_id:
@@ -1738,7 +1186,7 @@ def create_admin():
             public_id=user_id,
         ).first():
             user_id = "ADM" + "".join(random.choices(string.digits, k=6))
-        hashed = bcrypt.generate_password_hash(password)
+        hashed = bcrypt.generate_password_hash(secrets.token_urlsafe(48))
         if isinstance(hashed, bytes):
             hashed = hashed.decode("utf-8")
         admin = User(
@@ -1748,12 +1196,13 @@ def create_admin():
             email=email,
             password_hash=hashed,
             role="Admin",
-            is_active=True,
+            is_active=False,
         )
         try:
             db.session.add(admin)
             db.session.flush()
             _audit_manager_action("user.admin_created", "user", admin.id)
+            activation_token = issue_activation_token(admin)
             db.session.commit()
         except IntegrityError:
             db.session.rollback()
@@ -1762,76 +1211,116 @@ def create_admin():
             db.session.rollback()
             current_app.logger.exception("PostgreSQL admin creation failed")
             return jsonify({"error": "Admin creation failed"}), 500
-        return jsonify(
+        email_sent = deliver_account_activation(admin, activation_token)
+        response = jsonify(
             {
                 "status": "ok",
-                "message": "Admin created successfully",
+                "message": (
+                    "Admin created; activation email sent."
+                    if email_sent
+                    else "Admin created, but activation email delivery failed. "
+                    "Request another activation email after SMTP is available."
+                ),
+                "account_created": True,
+                "activation_email_sent": email_sent,
                 "admin": {
                     "id": user_id,
                     "full_name": full_name,
                     "email": email,
                     "role": "Admin",
-                    "is_active": True,
+                    "is_active": False,
                 },
             }
-        ), 201
+        )
+        return response, 201 if email_sent else 503
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
-    # Email uniqueness
-    if mongo.db.users.find_one({"email": email}):
+
+@manager_bp.route("/create-librarian", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def create_librarian():
+    data = request.get_json(silent=True) or {}
+    full_name = data.get("full_name")
+    email = data.get("email")
+    if (
+        not isinstance(full_name, str)
+        or not full_name.strip()
+        or not isinstance(email, str)
+        or not email.strip()
+        or "password" in data
+    ):
+        return jsonify(
+            {"error": "A name and email are required; the account holder sets their password on activation"}
+        ), 422
+
+    organization_id = getattr(g, "organization_id", None)
+    if not organization_id:
+        return jsonify({"error": "Manager account has no organization"}), 403
+    email = email.strip().lower()
+    if User.query.filter_by(organization_id=organization_id, email=email).first():
         return jsonify({"error": "Email already exists"}), 409
 
-    # -----------------------------
-    # Generate Admin ID (user_id)
-    # -----------------------------
-    while True:
-        user_id = "ADM" + "".join(random.choices(string.digits, k=6))
-        if not mongo.db.users.find_one({"user_id": user_id}):
-            break
+    department = None
+    department_key = data.get("department_key")
+    if department_key:
+        department = OrganizationalUnit.query.filter_by(
+            organization_id=organization_id,
+            unit_type="department",
+            code=department_key,
+            is_active=True,
+        ).first()
+        if department is None:
+            return jsonify({"error": "Department not found"}), 404
 
-    # -----------------------------
-    # Hash password
-    # -----------------------------
-    hashed = bcrypt.generate_password_hash(password)
-    if isinstance(hashed, bytes):
-        hashed = hashed.decode("utf-8")
-
-    # -----------------------------
-    # Create admin document
-    # -----------------------------
-    admin_doc = {
-        "user_id": user_id,  # ✅ ADMIN ID
-        "full_name": full_name,
-        "email": email,
-        "password": hashed,
-        "role": "Admin",  # 🔒 forced
-        "is_active": True,
-    }
-
-    mongo.db.users.insert_one(admin_doc)
-
-    # -----------------------------
-    # Logs
-    # -----------------------------
-    mongo.db.logs.insert_one(
-        {"action": "Admin Created", "admin_id": user_id, "by": "Manager"}
+    public_id = "LIB" + "".join(random.choices(string.digits, k=6))
+    while User.query.filter_by(
+        organization_id=organization_id,
+        public_id=public_id,
+    ).first():
+        public_id = "LIB" + "".join(random.choices(string.digits, k=6))
+    password_hash = bcrypt.generate_password_hash(secrets.token_urlsafe(48))
+    if isinstance(password_hash, bytes):
+        password_hash = password_hash.decode("utf-8")
+    librarian = User(
+        organization_id=organization_id,
+        department_id=department.id if department else None,
+        public_id=public_id,
+        full_name=full_name.strip(),
+        email=email,
+        password_hash=password_hash,
+        role="Librarian",
+        is_active=False,
     )
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "message": "Admin created successfully",
-                "admin": {
-                    "id": user_id,
-                    "full_name": full_name,
-                    "email": email,
-                    "role": "Admin",
-                    "is_active": True,
-                },
-            }
-        ),
-        201,
+    try:
+        db.session.add(librarian)
+        db.session.flush()
+        _audit_manager_action("user.librarian_created", "user", librarian.id)
+        activation_token = issue_activation_token(librarian)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Email already exists"}), 409
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Librarian account creation failed")
+        return jsonify({"error": "Librarian could not be created"}), 500
+    email_sent = deliver_account_activation(librarian, activation_token)
+    response = jsonify(
+        {
+            "status": "ok",
+            "account_created": True,
+            "activation_email_sent": email_sent,
+            "librarian": {
+                "id": public_id,
+                "full_name": librarian.full_name,
+                "email": librarian.email,
+                "role": librarian.role,
+                "is_active": librarian.is_active,
+            },
+        }
     )
+    return response, 201 if email_sent else 503
 
 
 # ==========================================
@@ -1875,34 +1364,7 @@ def remove_admin_assignment():
         return jsonify(
             {"status": "ok", "message": "Admin assignment removed successfully"}
         ), 200
-
-    # Check admin exists
-    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
-    if not admin:
-        return jsonify({"error": "Invalid admin_id"}), 404
-
-    # Remove assignment from all departments
-    result = mongo.db.departments.update_many(
-        {"assigned_admin": admin_id}, {"$unset": {"assigned_admin": ""}}
-    )
-
-    if result.matched_count == 0:
-        return (
-            jsonify(
-                {"status": "ok", "message": "Admin was not assigned to any department"}
-            ),
-            200,
-        )
-
-    # Logs
-    mongo.db.logs.insert_one(
-        {"action": "Admin Assignment Removed", "admin_id": admin_id, "by": "Manager"}
-    )
-
-    return (
-        jsonify({"status": "ok", "message": "Admin assignment removed successfully"}),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # =================================
@@ -1969,40 +1431,7 @@ def update_admin():
         return jsonify(
             {"status": "ok", "message": "Admin updated successfully"}
         ), 200
-
-    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
-    if not admin:
-        return jsonify({"error": "Admin not found"}), 404
-
-    update_fields = {}
-
-    if full_name:
-        update_fields["full_name"] = full_name.strip()
-
-    if email:
-        email = email.strip().lower()
-        existing = mongo.db.users.find_one(
-            {"email": email, "user_id": {"$ne": admin_id}}
-        )
-        if existing:
-            return jsonify({"error": "Email already in use"}), 409
-        update_fields["email"] = email
-
-    if not update_fields:
-        return jsonify({"error": "No valid fields to update"}), 400
-
-    mongo.db.users.update_one({"user_id": admin_id}, {"$set": update_fields})
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Admin Updated",
-            "admin_id": admin_id,
-            "updated_fields": list(update_fields.keys()),
-            "by": "Manager",
-        }
-    )
-
-    return jsonify({"status": "ok", "message": "Admin updated successfully"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 # =================================
@@ -2050,33 +1479,7 @@ def toggle_admin_status():
                 "message": f"Admin {'enabled' if admin.is_active else 'disabled'} successfully",
             }
         ), 200
-
-    admin = mongo.db.users.find_one({"user_id": admin_id, "role": "Admin"})
-    if not admin:
-        return jsonify({"error": "Admin not found"}), 404
-
-    mongo.db.users.update_one(
-        {"user_id": admin_id}, {"$set": {"is_active": bool(active)}}
-    )
-
-    mongo.db.logs.insert_one(
-        {
-            "action": "Admin Status Changed",
-            "admin_id": admin_id,
-            "new_status": bool(active),
-            "by": "Manager",
-        }
-    )
-
-    return (
-        jsonify(
-            {
-                "status": "ok",
-                "message": f"Admin {'enabled' if active else 'disabled'} successfully",
-            }
-        ),
-        200,
-    )
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 @manager_bp.route("/change-admin-password", methods=["POST"])
@@ -2112,14 +1515,7 @@ def change_admin_password():
             current_app.logger.exception("PostgreSQL admin password change failed")
             return jsonify({"error": "Admin password change failed"}), 500
         return jsonify({"status": "ok"}), 200
-
-    hashed = bcrypt.generate_password_hash(password).decode("utf-8")
-
-    mongo.db.users.update_one(
-        {"user_id": admin_id, "role": "Admin"}, {"$set": {"password": hashed}}
-    )
-
-    return jsonify({"status": "ok"}), 200
+    return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 
 
 def report_header():

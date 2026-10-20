@@ -9,17 +9,22 @@ metadata, not academic records or institutional database credentials.
 ## Docker deployment
 
 Requirements: Docker Engine/Desktop with Compose, a unique `.env`, separate
-Ed25519 license and release key pairs held outside the repository, and a
-Fernet MFA encryption key.
+Ed25519 license, release, and Manager-invitation key pairs held outside the
+repository, SMTP configured for invitation delivery, and a Fernet MFA
+encryption key.
 
 1. Copy `.env.example` to `.env`. Replace every placeholder with unique random
-   values and set the signing key file paths to externally protected files.
-2. Generate two separate Ed25519 PEM private keys and a Fernet key. Keep all
+   values, set `SUPER_ADMIN_DATABASE_URL` to the independent
+   `platform-postgres` service (URL-encode its password), and set the signing
+   key file paths to externally protected files. Set `CONTROL_PLANE_PUBLIC_URL`
+   to an HTTPS URL and `TRUSTED_HOSTS` to its exact hostname plus
+   `localhost,127.0.0.1` for container health checks.
+2. Generate three separate Ed25519 PEM key pairs and a Fernet key. Keep all
    private keys outside source control and make secure backups.
 3. Validate and start the independent platform stack:
 
    ```powershell
-   docker compose --env-file super-admin\.env -p edunexus-platform -f super-admin\deployment\docker-compose.yml config
+   docker compose --env-file super-admin\.env -p edunexus-platform -f super-admin\deployment\docker-compose.yml config --quiet
    docker compose --env-file super-admin\.env -p edunexus-platform -f super-admin\deployment\docker-compose.yml up --build -d
    docker compose --env-file super-admin\.env -p edunexus-platform -f super-admin\deployment\docker-compose.yml exec -T control-plane flask db upgrade
    docker compose --env-file super-admin\.env -p edunexus-platform -f super-admin\deployment\docker-compose.yml exec control-plane flask bootstrap-super-manager
@@ -46,8 +51,10 @@ node --check ..\..\super-admin\frontend\assets\js\app.js
 ```
 
 For local development, set the required platform configuration in the
-environment, including external signing key paths, before running Flask. Use
-Alembic migrations; do not use `db.create_all()` for deployments.
+environment, including an explicit PostgreSQL `SUPER_ADMIN_DATABASE_URL` and
+external signing key paths, before running Flask. The app checks PostgreSQL
+connectivity at startup. Use Alembic migrations; do not use `db.create_all()`
+for deployments.
 
 See the [architecture](docs/ARCHITECTURE.md), [admin guide](docs/ADMIN_GUIDE.md),
 [API reference](docs/API_REFERENCE.md), and [update system](docs/UPDATE_SYSTEM.md).

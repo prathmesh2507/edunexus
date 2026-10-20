@@ -7,6 +7,39 @@ const passwordInput = document.getElementById("password");
 const loginBtn = document.getElementById("loginBtn");
 const errorMsg = document.getElementById("errorMsg");
 const loader = document.getElementById("loaderOverlay");
+const totpInput = document.getElementById("totpCode");
+const mfaInputGroup = document.getElementById("mfaInputGroup");
+const mfaSetupLink = document.getElementById("mfaSetupLink");
+const recoveryMsg = document.getElementById("recoveryMsg");
+
+async function requestAccountEmail(path) {
+  const email = emailInput.value.trim();
+  if (!email) {
+    recoveryMsg.textContent = "Enter your email address first.";
+    emailInput.focus();
+    return;
+  }
+  recoveryMsg.textContent = "If the account is eligible, an email will be sent.";
+  try {
+    await fetch(`${API}/auth/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ email }),
+    });
+  } catch {
+    recoveryMsg.textContent = "Unable to submit the request right now. Please try again later.";
+  }
+}
+
+document.getElementById("passwordResetRequest")?.addEventListener("click", () => {
+  requestAccountEmail("password-reset/request");
+});
+document.getElementById("activationRequest")?.addEventListener("click", () => {
+  requestAccountEmail("activation/request");
+});
+document.getElementById("emailVerificationRequest")?.addEventListener("click", () => {
+  requestAccountEmail("email-verification/request");
+});
 
 // Eye icon elements
 const toggleEye = document.getElementById("toggleEye");
@@ -45,13 +78,24 @@ loginBtn?.addEventListener("click", async () => {
     const res = await fetch(`${API}/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({
+        email,
+        password,
+        totp_code: totpInput?.value.trim() || "",
+      }),
     });
 
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       errorMsg.textContent = data.error || "Login failed.";
+      if (data.mfa_required) {
+        mfaInputGroup.hidden = false;
+        totpInput.focus();
+      }
+      if (data.mfa_setup_required) {
+        mfaSetupLink.hidden = false;
+      }
       return;
     }
 

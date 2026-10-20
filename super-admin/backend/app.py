@@ -1,12 +1,16 @@
 import base64
+from email.message import EmailMessage
 import hashlib
 import hmac
 import json
 import os
 import re
 import secrets
+import smtplib
+import ssl
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import click
@@ -16,6 +20,8 @@ from flask import Flask, current_app, g, jsonify, request, send_file, send_from_
 from flask.cli import with_appcontext
 from flask_jwt_extended import decode_token
 from sqlalchemy import func, or_, select
+from sqlalchemy.exc import ArgumentError, SQLAlchemyError
+from sqlalchemy.engine import make_url
 from werkzeug.utils import secure_filename
 
 from config import Config
@@ -25,6 +31,7 @@ from models import (
     DeploymentRegistry,
     InstitutionRegistry,
     InstitutionSubscription,
+    ManagerInvitation,
     PlatformAuditLog,
     PlatformLicense,
     PlatformNotification,
@@ -128,6 +135,142 @@ def _validate_signing_key_pair(private_path, public_path, label):
         raise ValueError(f"{label} public key does not match its private key")
 
 
+def _validate_distinct_signing_keys(public_paths):
+    seen = set()
+    for path in public_paths:
+        public_key = serialization.load_pem_public_key(Path(path).read_bytes())
+        raw_key = public_key.public_bytes(
+            serialization.Encoding.Raw,
+            serialization.PublicFormat.Raw,
+        )
+        if raw_key in seen:
+            raise ValueError("License, release, and invitation signing keys must be distinct")
+        seen.add(raw_key)
+
+
+def _b64url(value):
+    return base64.urlsafe_b64encode(value).rstrip(b"=").decode("ascii")
+
+
+def _utc_datetime(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _manager_invitation_payload(token):
+    if not isinstance(token, str) or len(token) > 8192:
+        raise ValueError("Malformed invitation token")
+    parts = token.split(".")
+    if len(parts) != 2 or any(
+        not re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in parts
+    ):
+        raise ValueError("Malformed invitation token")
+    encoded_payload, encoded_signature = parts
+    payload_bytes = base64.urlsafe_b64decode(
+        encoded_payload + "=" * (-len(encoded_payload) % 4)
+    )
+    signature = base64.urlsafe_b64decode(
+        encoded_signature + "=" * (-len(encoded_signature) % 4)
+    )
+    if (
+        _b64url(payload_bytes) != encoded_payload
+        or _b64url(signature) != encoded_signature
+    ):
+        raise ValueError("Malformed invitation token")
+    if len(signature) != 64:
+        raise ValueError("Malformed invitation signature")
+    public_path = current_app.config.get(
+        "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE"
+    )
+    if not public_path or not Path(public_path).is_file():
+        raise RuntimeError("Manager invitation public key is not configured")
+    public_key = serialization.load_pem_public_key(Path(public_path).read_bytes())
+    if not isinstance(public_key, Ed25519PublicKey):
+        raise RuntimeError("Manager invitation public key must use Ed25519")
+    try:
+        public_key.verify(signature, payload_bytes)
+        payload = json.loads(payload_bytes)
+    except Exception as exc:
+        raise ValueError("Invalid invitation token") from exc
+    if not isinstance(payload, dict) or payload.get("aud") != "edunexus:first-manager":
+        raise ValueError("Invalid invitation payload")
+    return payload
+
+
+def _send_manager_invitation(email, invitation_url, institution_name):
+    server = current_app.config.get("MAIL_SERVER")
+    sender = current_app.config.get("MAIL_DEFAULT_SENDER")
+    use_tls = bool(current_app.config.get("MAIL_USE_TLS"))
+    use_ssl = bool(current_app.config.get("MAIL_USE_SSL"))
+    if not server or not sender or (use_tls and use_ssl) or not (use_tls or use_ssl):
+        raise RuntimeError("Secure SMTP settings are required to send invitations")
+    username = current_app.config.get("MAIL_USERNAME")
+    password = current_app.config.get("MAIL_PASSWORD")
+    if bool(username) != bool(password):
+        raise RuntimeError("SMTP username and password must be configured together")
+
+    message = EmailMessage()
+    message["Subject"] = f"EduNexus Manager invitation — {institution_name}"
+    message["From"] = sender
+    message["To"] = email
+    message.set_content(
+        f"You have been invited to become the first Manager of {institution_name}.\n\n"
+        f"Accept the invitation and create your password here:\n{invitation_url}\n\n"
+        "This single-use invitation expires in 24 hours. If you did not expect it, "
+        "you can ignore this message."
+    )
+    context = ssl.create_default_context()
+    if use_ssl:
+        connection = smtplib.SMTP_SSL(
+            server,
+            int(current_app.config.get("MAIL_PORT", 465)),
+            context=context,
+            timeout=15,
+        )
+    else:
+        connection = smtplib.SMTP(
+            server,
+            int(current_app.config.get("MAIL_PORT", 587)),
+            timeout=15,
+        )
+    with connection:
+        if use_tls:
+            connection.starttls(context=context)
+        if username:
+            connection.login(username, password)
+        connection.send_message(message)
+
+
+def _issue_manager_invitation(institution, email, application_url):
+    now = datetime.now(timezone.utc)
+    invitation_id = secrets.token_urlsafe(24)
+    expires_at = now + timedelta(hours=24)
+    slug = re.sub(
+        r"[^a-z0-9]+",
+        "-",
+        institution.institution_code.lower(),
+    ).strip("-")
+    payload = {
+        "aud": "edunexus:first-manager",
+        "invitation_id": invitation_id,
+        "institution_id": str(institution.id),
+        "institution_name": institution.name,
+        "institution_slug": slug,
+        "institution_type": institution.institution_type,
+        "email": email,
+        "issued_at": int(now.timestamp()),
+        "expires_at": int(expires_at.timestamp()),
+        "nonce": secrets.token_urlsafe(32),
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    signature = _signing_key("MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE").sign(
+        canonical
+    )
+    token = f"{_b64url(canonical)}.{_b64url(signature)}"
+    return payload, token, expires_at
+
+
 def _seed_rbac():
     known_permissions = set()
     for role_code, permissions in ROLES.items():
@@ -214,10 +357,45 @@ def create_app(test_config=None):
     app.config.from_object(Config)
     if test_config:
         app.config.update(test_config)
+    database_url = app.config.get("SQLALCHEMY_DATABASE_URI")
     if not app.config.get("TESTING"):
-        missing = [key for key in ("SECRET_KEY", "JWT_SECRET_KEY", "SQLALCHEMY_DATABASE_URI", "PLATFORM_MFA_ENCRYPTION_KEY") if not app.config.get(key)]
+        missing = [
+            key
+            for key in (
+                "SECRET_KEY",
+                "JWT_SECRET_KEY",
+                "SQLALCHEMY_DATABASE_URI",
+                "PLATFORM_MFA_ENCRYPTION_KEY",
+            )
+            if not app.config.get(key)
+        ]
         if missing:
             raise RuntimeError("Missing required Super Admin configuration: " + ", ".join(missing))
+        try:
+            database_driver = make_url(database_url).get_backend_name()
+        except (ArgumentError, TypeError):
+            raise RuntimeError(
+                "SUPER_ADMIN_DATABASE_URL is not a valid SQLAlchemy URL."
+            ) from None
+        if database_driver != "postgresql":
+            raise RuntimeError(
+                "The Super Admin control plane requires its own PostgreSQL database."
+            )
+        missing = [
+            key
+            for key in ("CONTROL_PLANE_PUBLIC_URL", "TRUSTED_HOSTS")
+            if not app.config.get(key)
+        ]
+        if missing:
+            raise RuntimeError(
+                "Missing required Super Admin configuration: " + ", ".join(missing)
+            )
+        if urlsplit(app.config["CONTROL_PLANE_PUBLIC_URL"]).scheme.lower() != "https":
+            raise RuntimeError("CONTROL_PLANE_PUBLIC_URL must use HTTPS in production.")
+        if "*" in app.config["TRUSTED_HOSTS"]:
+            raise RuntimeError("TRUSTED_HOSTS must explicitly list allowed host names.")
+        if not app.config.get("SESSION_COOKIE_SECURE"):
+            raise RuntimeError("Super Admin session cookies must be Secure.")
         if len(app.config["SECRET_KEY"]) < 32 or len(app.config["JWT_SECRET_KEY"]) < 32:
             raise RuntimeError("Super Admin signing secrets must contain at least 32 characters.")
         key_files = (
@@ -225,15 +403,21 @@ def create_app(test_config=None):
             app.config.get("LICENSE_SIGNING_PUBLIC_KEY_FILE"),
             app.config.get("RELEASE_SIGNING_PRIVATE_KEY_FILE"),
             app.config.get("RELEASE_SIGNING_PUBLIC_KEY_FILE"),
+            app.config.get("MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE"),
+            app.config.get("MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE"),
         )
         if any(not value or not Path(value).is_file() for value in key_files):
-            raise RuntimeError("Both external Ed25519 key pairs must exist.")
+            raise RuntimeError("All external Ed25519 signing key pairs must exist.")
         try:
             from cryptography.fernet import Fernet
             Fernet(app.config["PLATFORM_MFA_ENCRYPTION_KEY"].encode("ascii"))
             _validate_signing_key_pair(key_files[0], key_files[1], "License signing")
             _validate_signing_key_pair(key_files[2], key_files[3], "Release signing")
-        except Exception as exc:
+            _validate_signing_key_pair(key_files[4], key_files[5], "Manager invitation signing")
+            _validate_distinct_signing_keys(
+                (key_files[1], key_files[3], key_files[5])
+            )
+        except SQLAlchemyError as exc:
             raise RuntimeError("MFA encryption key and external Ed25519 key pairs must be valid and match.") from exc
 
     db.init_app(app)
@@ -241,6 +425,16 @@ def create_app(test_config=None):
     bcrypt.init_app(app)
     jwt.init_app(app)
     limiter.init_app(app)
+    if not app.config.get("TESTING"):
+        with app.app_context():
+            try:
+                db.session.execute(select(1))
+            except Exception as exc:
+                db.session.rollback()
+                raise RuntimeError(
+                    "Unable to connect using the configured Super Admin PostgreSQL URL "
+                    f"({type(exc).__name__})."
+                ) from None
 
     @app.after_request
     def security_headers(response):
@@ -264,6 +458,83 @@ def create_app(test_config=None):
         except Exception:
             app.logger.exception("Control-plane readiness check failed")
             return {"status": "not-ready"}, 503
+
+    def platform_invitation_record(token):
+        payload = _manager_invitation_payload(token)
+        invitation_id = payload.get("invitation_id")
+        if not isinstance(invitation_id, str):
+            raise ValueError("Invalid invitation identifier")
+        row = db.session.scalar(
+            select(ManagerInvitation).where(
+                ManagerInvitation.invitation_id == invitation_id
+            )
+        )
+        expected_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        if (
+            not row
+            or not hmac.compare_digest(row.token_hash, expected_hash)
+            or payload.get("institution_id") != str(row.institution_id)
+            or payload.get("email") != row.email
+        ):
+            return payload, None
+        return payload, row
+
+    @app.post("/api/v1/invitations/status")
+    @limiter.limit("30 per minute")
+    def manager_invitation_status():
+        token = (request.get_json(silent=True) or {}).get("token")
+        try:
+            payload, row = platform_invitation_record(token)
+        except RuntimeError:
+            current_app.logger.exception("Manager invitation status key is unavailable")
+            return jsonify({"status": "unknown"}), 503
+        except ValueError:
+            return jsonify({"status": "unknown"}), 401
+        if not row:
+            return jsonify({"status": "unknown"}), 404
+        now = datetime.now(timezone.utc)
+        if _utc_datetime(row.expires_at) <= now or int(payload.get("expires_at", 0)) <= int(now.timestamp()):
+            if row.status == "sent":
+                row.status = "expired"
+                db.session.commit()
+            return jsonify({"status": "expired"}), 410
+        if row.status == "revoked":
+            return jsonify({"status": "revoked"}), 410
+        if row.status == "accepted":
+            return jsonify({"status": "accepted"}), 200
+        if row.status != "sent":
+            return jsonify({"status": "unknown"}), 404
+        return jsonify({"status": "active"}), 200
+
+    @app.post("/api/v1/invitations/accepted")
+    @limiter.limit("10 per minute")
+    def manager_invitation_accepted():
+        token = (request.get_json(silent=True) or {}).get("token")
+        try:
+            _payload, row = platform_invitation_record(token)
+        except RuntimeError:
+            current_app.logger.exception("Manager invitation completion key is unavailable")
+            return jsonify({"error": "Invitation verification is unavailable"}), 503
+        except ValueError:
+            return jsonify({"error": "Invitation is invalid"}), 401
+        if not row or _utc_datetime(row.expires_at) <= datetime.now(timezone.utc):
+            return jsonify({"error": "Invitation is invalid or expired"}), 404
+        if row.status == "revoked":
+            return jsonify({"error": "Invitation was revoked"}), 410
+        if row.status == "accepted":
+            return jsonify({"status": "accepted"}), 200
+        if row.status != "sent":
+            return jsonify({"error": "Invitation is not active"}), 409
+        row.status = "accepted"
+        row.accepted_at = datetime.now(timezone.utc)
+        db.session.commit()
+        audit(
+            "institution.manager_invitation_accepted",
+            "manager_invitation",
+            row.invitation_id,
+            metadata={"institution_id": str(row.institution_id)},
+        )
+        return jsonify({"status": "accepted"}), 200
 
     @app.get("/")
     def index():
@@ -489,6 +760,169 @@ def create_app(test_config=None):
         if not row:
             return jsonify({"error": "Institution not found"}), 404
         return jsonify(_institution_json(row))
+
+    @app.post("/api/v1/institutions/<institution_id>/manager-invitations")
+    @require_auth("institutions:write")
+    @limiter.limit("10 per hour")
+    def manager_invitation_create(institution_id):
+        actor = request_platform_user()
+        if actor.role != "SUPER_MANAGER":
+            return jsonify({"error": "Only a Super Manager may invite the first institutional Manager"}), 403
+        institution = _get(InstitutionRegistry, institution_id)
+        if not institution or institution.status == "archived":
+            return jsonify({"error": "Institution not found or archived"}), 404
+        data = request.get_json(silent=True) or {}
+        email = str(data.get("email") or "").strip().lower()
+        if (
+            len(email) > 320
+            or "\r" in email
+            or "\n" in email
+            or email.count("@") != 1
+            or "." not in email.rsplit("@", 1)[-1]
+        ):
+            return jsonify({"error": "A valid Manager email is required"}), 400
+        deployment = db.session.scalar(
+            select(DeploymentRegistry)
+            .where(
+                DeploymentRegistry.institution_id == institution.id,
+                DeploymentRegistry.registration_status == "active",
+            )
+            .order_by(DeploymentRegistry.created_at.desc())
+        )
+        if not deployment or not deployment.application_url:
+            return jsonify({"error": "Register the institution's application URL before issuing an invitation"}), 409
+        parsed_url = urlsplit(deployment.application_url)
+        if (
+            parsed_url.scheme not in {"https", "http"}
+            or not parsed_url.hostname
+            or parsed_url.username
+            or parsed_url.password
+            or parsed_url.query
+            or parsed_url.fragment
+            or (
+                parsed_url.scheme != "https"
+                and parsed_url.hostname not in {"localhost", "127.0.0.1"}
+            )
+        ):
+            return jsonify({"error": "The institution application URL must use HTTPS"}), 409
+        active = db.session.scalar(
+            select(ManagerInvitation.id).where(
+                ManagerInvitation.institution_id == institution.id,
+                ManagerInvitation.email == email,
+                ManagerInvitation.status == "sent",
+                ManagerInvitation.expires_at > datetime.now(timezone.utc),
+            )
+        )
+        if active:
+            return jsonify({"error": "An active invitation already exists for this email"}), 409
+        try:
+            payload, token, expires_at = _issue_manager_invitation(
+                institution,
+                email,
+                deployment.application_url,
+            )
+        except (RuntimeError, OSError, ValueError):
+            current_app.logger.exception("Manager invitation signing is unavailable")
+            return jsonify({"error": "Invitation signing is unavailable"}), 503
+        row = ManagerInvitation(
+            invitation_id=payload["invitation_id"],
+            institution_id=institution.id,
+            email=email,
+            token_hash=hashlib.sha256(token.encode("ascii")).hexdigest(),
+            status="pending_delivery",
+            expires_at=expires_at,
+            created_by_id=actor.id,
+        )
+        db.session.add(row)
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Manager invitation could not be recorded")
+            return jsonify({"error": "Invitation could not be recorded"}), 500
+        invitation_url = (
+            deployment.application_url.rstrip("/")
+            + "/accept-invitation.html#token="
+            + token
+        )
+        try:
+            _send_manager_invitation(email, invitation_url, institution.name)
+        except Exception:
+            row.status = "delivery_failed"
+            db.session.commit()
+            audit(
+                "institution.manager_invitation_delivery_failed",
+                "manager_invitation",
+                row.invitation_id,
+                result="failed",
+                metadata={"institution_id": str(institution.id)},
+            )
+            current_app.logger.exception("Manager invitation email delivery failed")
+            return jsonify({"error": "Invitation email could not be delivered"}), 502
+        row.status = "sent"
+        db.session.commit()
+        audit(
+            "institution.manager_invitation_created",
+            "manager_invitation",
+            row.invitation_id,
+            metadata={"institution_id": str(institution.id)},
+        )
+        return jsonify(
+            {
+                "invitation_id": row.invitation_id,
+                "email": row.email,
+                "status": row.status,
+                "expires_at": row.expires_at.isoformat(),
+            }
+        ), 201
+
+    @app.get("/api/v1/institutions/<institution_id>/manager-invitations")
+    @require_auth("institutions:read")
+    def manager_invitation_list(institution_id):
+        institution = _get(InstitutionRegistry, institution_id)
+        if not institution:
+            return jsonify({"error": "Institution not found"}), 404
+        rows = db.session.scalars(
+            select(ManagerInvitation)
+            .where(ManagerInvitation.institution_id == institution.id)
+            .order_by(ManagerInvitation.created_at.desc())
+            .limit(100)
+        ).all()
+        return jsonify(
+            [
+                _json_model(row, ["invitation_id", "email", "status", "expires_at", "accepted_at", "revoked_at", "created_at"])
+                for row in rows
+            ]
+        )
+
+    @app.post("/api/v1/institutions/<institution_id>/manager-invitations/<invitation_id>/revoke")
+    @require_auth("institutions:write")
+    def manager_invitation_revoke(institution_id, invitation_id):
+        actor = request_platform_user()
+        if actor.role != "SUPER_MANAGER":
+            return jsonify({"error": "Only a Super Manager may revoke a Manager invitation"}), 403
+        row = db.session.scalar(
+            select(ManagerInvitation).where(
+                ManagerInvitation.institution_id == _uuid(institution_id),
+                ManagerInvitation.invitation_id == invitation_id,
+            )
+        )
+        if not row:
+            return jsonify({"error": "Invitation not found"}), 404
+        if row.status == "accepted":
+            return jsonify({"error": "An accepted invitation cannot be revoked"}), 409
+        if row.status == "revoked":
+            return jsonify({"status": "revoked"}), 200
+        row.status = "revoked"
+        row.revoked_at = datetime.now(timezone.utc)
+        db.session.commit()
+        audit(
+            "institution.manager_invitation_revoked",
+            "manager_invitation",
+            row.invitation_id,
+            metadata={"institution_id": str(row.institution_id)},
+        )
+        return jsonify({"status": "revoked"}), 200
 
     @app.patch("/api/v1/institutions/<institution_id>")
     @require_auth("institutions:write")

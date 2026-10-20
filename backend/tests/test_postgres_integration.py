@@ -1,7 +1,10 @@
 """Opt-in integration tests for an explicitly configured disposable PostgreSQL DB."""
 
 import os
+import base64
+import json
 import tempfile
+import tarfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -9,6 +12,8 @@ from uuid import uuid4
 from io import BytesIO
 from unittest.mock import patch
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -18,18 +23,21 @@ from sqlalchemy.exc import IntegrityError
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 RUN_POSTGRES_TESTS = os.environ.get("RUN_POSTGRES_INTEGRATION_TESTS") == "1"
-POSTGRES_TEST_URL = os.environ.get("TEST_DATABASE_URL") or os.environ.get(
-    "DATABASE_URL"
-)
+POSTGRES_TEST_URL = os.environ.get("TEST_DATABASE_URL")
 
 if RUN_POSTGRES_TESTS:
     if not POSTGRES_TEST_URL:
         raise RuntimeError(
-            "RUN_POSTGRES_INTEGRATION_TESTS=1 requires TEST_DATABASE_URL or DATABASE_URL."
+            "RUN_POSTGRES_INTEGRATION_TESTS=1 requires an explicit TEST_DATABASE_URL."
         )
-    if make_url(POSTGRES_TEST_URL).get_backend_name() != "postgresql":
+    test_url = make_url(POSTGRES_TEST_URL)
+    if test_url.get_backend_name() != "postgresql":
         raise RuntimeError(
             "PostgreSQL integration tests require a PostgreSQL URL; SQLite is not accepted."
+        )
+    if not test_url.database or "test" not in test_url.database.lower():
+        raise RuntimeError(
+            "TEST_DATABASE_URL must name a disposable database containing 'test'."
         )
 
     with patch.dict(
@@ -47,10 +55,19 @@ if RUN_POSTGRES_TESTS:
         Enrollment,
         Organization,
         OrganizationalUnit,
+        PasswordResetToken,
         TeacherAssignment,
         User,
     )
-    from services.postgres_backup import create_postgres_backup, restore_postgres_backup
+    from services.postgres_backup import (
+        apply_backup_retention,
+        create_file_backup,
+        create_postgres_backup,
+        restore_file_backup,
+        restore_postgres_backup,
+    )
+    from services.account_lifecycle import issue_activation_token
+    from services.institutional_mfa import encrypt_secret, totp
 
 
 @unittest.skipUnless(
@@ -67,6 +84,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 "SQLALCHEMY_DATABASE_URI": POSTGRES_TEST_URL,
                 "POSTGRES_BACKUP_TIMEOUT": 120,
                 "POSTGRES_RESTORE_TIMEOUT": 120,
+                "INSTITUTION_MFA_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
             }
         )
         cls.app_context = cls.app.app_context()
@@ -87,6 +105,18 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         db.engine.dispose()
         cls.app_context.pop()
 
+    def _activate_imported_account(self, client, user):
+        token = issue_activation_token(user)
+        db.session.commit()
+        response = client.post(
+            "/auth/account/activate",
+            json={
+                "token": token,
+                "password": "PostgreSQL-Activated-Account-Password",
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+
     def test_role_authentication_session_revocation_and_transaction_rollback(self):
         marker = uuid4().hex
         password = "Postgres-integration-test-password"
@@ -101,6 +131,12 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 full_name=f"Integration {role}",
                 role=role,
                 is_active=True,
+                mfa_secret_encrypted=(
+                    encrypt_secret("JBSWY3DPEHPK3PXP")
+                    if role == "Manager"
+                    else None
+                ),
+                mfa_enabled=role == "Manager",
             )
             for role in ("Manager", "Admin", "Teacher", "Student", "Librarian")
         ]
@@ -111,7 +147,15 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             for user in role_users:
                 response = client.post(
                     "/auth/login",
-                    json={"email": user.email, "password": password},
+                    json={
+                        "email": user.email,
+                        "password": password,
+                        **(
+                            {"totp_code": totp("JBSWY3DPEHPK3PXP")}
+                            if user.role == "Manager"
+                            else {}
+                        ),
+                    },
                 )
                 self.assertEqual(response.status_code, 200, response.get_json())
                 payload = response.get_json()
@@ -161,7 +205,8 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 db.session.delete(user)
             db.session.commit()
 
-    def test_manager_department_and_admin_workflows(self):
+    @patch("services.account_lifecycle.send_account_action_email")
+    def test_manager_department_and_admin_workflows(self, _send_email):
         marker = uuid4().hex
         password = "Postgres-manager-integration-password"
         password_hash = bcrypt.generate_password_hash(password)
@@ -183,6 +228,8 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             full_name="PostgreSQL Integration Manager",
             role="Manager",
             is_active=True,
+            mfa_secret_encrypted=encrypt_secret("JBSWY3DPEHPK3PXP"),
+            mfa_enabled=True,
         )
         db.session.add(manager)
         db.session.commit()
@@ -195,7 +242,11 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         try:
             login = client.post(
                 "/auth/login",
-                json={"email": manager.email, "password": password},
+                json={
+                    "email": manager.email,
+                    "password": password,
+                    "totp_code": totp("JBSWY3DPEHPK3PXP"),
+                },
             )
             self.assertEqual(login.status_code, 200, login.get_json())
             headers = {
@@ -237,7 +288,6 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 json={
                     "full_name": "Integration Admin",
                     "email": f"admin-{marker}@example.invalid",
-                    "password": "Postgres-admin-integration-password",
                 },
             )
             self.assertEqual(admin.status_code, 201, admin.get_json())
@@ -305,6 +355,124 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             db.session.commit()
             db.session.delete(organization)
             db.session.commit()
+
+    def test_signed_manager_invitation_acceptance_and_mfa(self):
+        private_key = Ed25519PrivateKey.generate()
+        marker = uuid4().hex
+        institution_id = f"integration-institution-{marker}"
+        with tempfile.TemporaryDirectory(
+            prefix="edunexus-manager-invitation-"
+        ) as directory:
+            public_key_path = Path(directory) / "manager-public.pem"
+            public_key_path.write_bytes(
+                private_key.public_key().public_bytes(
+                    serialization.Encoding.PEM,
+                    serialization.PublicFormat.SubjectPublicKeyInfo,
+                )
+            )
+            self.app.config.update(
+                INSTITUTION_ID=institution_id,
+                MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE=str(public_key_path),
+                CONTROL_PLANE_URL=None,
+            )
+            now = int(datetime.utcnow().timestamp())
+            payload = {
+                "aud": "edunexus:first-manager",
+                "invitation_id": f"invitation-{marker}",
+                "institution_id": institution_id,
+                "institution_name": "PostgreSQL Invitation Institute",
+                "institution_slug": f"invitation-{marker}",
+                "institution_type": "college",
+                "email": f"manager-{marker}@example.invalid",
+                "issued_at": now,
+                "expires_at": now + 86400,
+                "nonce": marker,
+            }
+            payload_bytes = json.dumps(
+                payload,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+            token = ".".join(
+                (
+                    base64.urlsafe_b64encode(payload_bytes).rstrip(b"=").decode(),
+                    base64.urlsafe_b64encode(
+                        private_key.sign(payload_bytes)
+                    ).rstrip(b"=").decode(),
+                )
+            )
+            client = self.app.test_client()
+            accepted = client.post(
+                "/auth/invitations/accept",
+                json={
+                    "invitation": token,
+                    "full_name": "PostgreSQL First Manager",
+                    "password": "Manager-integration-password",
+                },
+            )
+            self.assertEqual(accepted.status_code, 201, accepted.get_json())
+            manager = User.query.filter_by(
+                email=payload["email"],
+                organization_id=Organization.query.filter_by(
+                    slug=payload["institution_slug"]
+                ).one().id,
+            ).one()
+            organization = Organization.query.filter_by(
+                slug=payload["institution_slug"]
+            ).one()
+            self.assertEqual(manager.role, "Manager")
+            self.assertEqual(manager.organization_id, organization.id)
+            enrollment = accepted.get_json()["mfa_setup"]
+            confirmed = client.post(
+                "/auth/mfa/confirm",
+                json={
+                    "email": manager.email,
+                    "password": "Manager-integration-password",
+                    "totp_code": totp(enrollment["secret"]),
+                },
+            )
+            self.assertEqual(confirmed.status_code, 200, confirmed.get_json())
+            login = client.post(
+                "/auth/login",
+                json={
+                    "email": manager.email,
+                    "password": "Manager-integration-password",
+                    "totp_code": totp(enrollment["secret"]),
+                },
+            )
+            self.assertEqual(login.status_code, 200, login.get_json())
+            self.assertTrue(manager.mfa_enabled)
+            recovery_login = client.post(
+                "/auth/login",
+                json={
+                    "email": manager.email,
+                    "password": "Manager-integration-password",
+                    "recovery_code": enrollment["recovery_codes"][0],
+                },
+            )
+            self.assertEqual(
+                recovery_login.status_code,
+                200,
+                recovery_login.get_json(),
+            )
+            recovery_replay = client.post(
+                "/auth/login",
+                json={
+                    "email": manager.email,
+                    "password": "Manager-integration-password",
+                    "recovery_code": enrollment["recovery_codes"][0],
+                },
+            )
+            self.assertEqual(recovery_replay.status_code, 401)
+            replay = client.post(
+                "/auth/invitations/accept",
+                json={
+                    "invitation": token,
+                    "full_name": "PostgreSQL First Manager",
+                    "password": "Manager-integration-password",
+                },
+            )
+            self.assertEqual(replay.status_code, 409, replay.get_json())
 
     def test_teacher_attendance_and_marks_crud(self):
         marker = uuid4().hex
@@ -495,6 +663,37 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                     )
                     self.assertEqual(downloaded.status_code, 200)
                     downloaded.close()
+                    student_login = client.post(
+                        "/auth/login",
+                        json={
+                            "email": student.email,
+                            "password": password,
+                        },
+                    )
+                    self.assertEqual(
+                        student_login.status_code,
+                        200,
+                        student_login.get_json(),
+                    )
+                    student_headers = {
+                        "Authorization": (
+                            f"Bearer {student_login.get_json()['access_token']}"
+                        )
+                    }
+                    student_download = client.get(
+                        f"/student/download-material/{file_id}",
+                        headers=student_headers,
+                    )
+                    self.assertEqual(
+                        student_download.status_code,
+                        200,
+                        student_download.get_json(),
+                    )
+                    self.assertEqual(
+                        student_download.get_data(),
+                        b"PostgreSQL resource",
+                    )
+                    student_download.close()
                     removed = client.delete(
                         f"/teacher/resource/{file_id}",
                         headers=headers,
@@ -818,7 +1017,8 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             db.session.delete(organization)
             db.session.commit()
 
-    def test_admin_course_and_teacher_assignment_workflows(self):
+    @patch("services.account_lifecycle.send_account_action_email")
+    def test_admin_course_and_teacher_assignment_workflows(self, _send_email):
         marker = uuid4().hex
         password = "Postgres-admin-integration-password"
         password_hash = bcrypt.generate_password_hash(password)
@@ -850,10 +1050,27 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             role="Admin",
             is_active=True,
         )
-        db.session.add(admin)
+        manager_password = f"PostgreSQL-Manager-{marker}"
+        manager_hash = bcrypt.generate_password_hash(manager_password)
+        if isinstance(manager_hash, bytes):
+            manager_hash = manager_hash.decode("utf-8")
+        manager_mfa_secret = "JBSWY3DPEHPK3PXP"
+        manager = User(
+            organization_id=organization.id,
+            public_id=f"MANAGER-{marker}",
+            email=f"manager-{marker}@example.invalid",
+            password_hash=manager_hash,
+            full_name="PostgreSQL Integration Manager",
+            role="Manager",
+            is_active=True,
+            mfa_enabled=True,
+            mfa_secret_encrypted=encrypt_secret(manager_mfa_secret),
+        )
+        db.session.add_all([admin, manager])
         db.session.commit()
         client = self.app.test_client()
         headers = {}
+        manager_headers = {}
         try:
             login = client.post(
                 "/auth/login",
@@ -863,13 +1080,43 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             headers = {
                 "Authorization": f"Bearer {login.get_json()['access_token']}"
             }
-            created_teacher = client.post(
+            manager_login = client.post(
+                "/auth/login",
+                json={
+                    "email": manager.email,
+                    "password": manager_password,
+                    "totp_code": totp(manager_mfa_secret),
+                },
+            )
+            self.assertEqual(
+                manager_login.status_code,
+                200,
+                manager_login.get_json(),
+            )
+            manager_headers = {
+                "Authorization": (
+                    f"Bearer {manager_login.get_json()['access_token']}"
+                )
+            }
+            department_key = department.code
+            denied_teacher = client.post(
                 "/admin/create-teacher",
                 headers=headers,
                 json={
+                    "full_name": "Unauthorized Integration Teacher",
+                    "email": f"denied-teacher-{marker}@example.invalid",
+                    "password": password,
+                    "department_key": department_key,
+                },
+            )
+            self.assertEqual(denied_teacher.status_code, 403)
+            created_teacher = client.post(
+                "/admin/create-teacher",
+                headers=manager_headers,
+                json={
                     "full_name": "PostgreSQL Assigned Teacher",
                     "email": f"assigned-teacher-{marker}@example.invalid",
-                    "password": password,
+                    "department_key": department_key,
                 },
             )
             self.assertEqual(
@@ -878,9 +1125,25 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 created_teacher.get_json(),
             )
             teacher_id = created_teacher.get_json()["teacher"]["teacher_id"]
+            teacher_user = User.query.filter_by(
+                organization_id=organization.id,
+                public_id=teacher_id,
+                role="Teacher",
+            ).one()
+            self._activate_imported_account(client, teacher_user)
             teachers = client.get("/admin/teachers", headers=headers)
             self.assertEqual(teachers.status_code, 200, teachers.get_json())
             self.assertEqual(teachers.get_json()[0]["user_id"], teacher_id)
+            librarian = client.post(
+                "/manager/create-librarian",
+                headers=manager_headers,
+                json={
+                    "full_name": "PostgreSQL Created Librarian",
+                    "email": f"librarian-{marker}@example.invalid",
+                    "department_key": department_key,
+                },
+            )
+            self.assertEqual(librarian.status_code, 201, librarian.get_json())
             admin_message = client.post(
                 "/admin/messages/send",
                 headers=headers,
@@ -934,15 +1197,21 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             ).one()
             student = client.post(
                 "/admin/create-student",
-                headers=headers,
+                headers=manager_headers,
                 json={
                     "full_name": "PostgreSQL Created Student",
                     "email": f"created-student-{marker}@example.invalid",
-                    "password": password,
+                    "department_key": department_key,
                     "year_sem_id": str(academic_period.id),
                 },
             )
             self.assertEqual(student.status_code, 201, student.get_json())
+            created_student = User.query.filter_by(
+                organization_id=organization.id,
+                public_id=student.get_json()["student"]["user_id"],
+                role="Student",
+            ).one()
+            self._activate_imported_account(client, created_student)
             listed_students = client.get("/admin/students", headers=headers)
             self.assertEqual(
                 listed_students.status_code,
@@ -998,7 +1267,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 "/auth/login",
                 json={
                     "email": f"created-student-{marker}@example.invalid",
-                    "password": password,
+                    "password": "PostgreSQL-Activated-Account-Password",
                 },
             )
             self.assertEqual(student_login.status_code, 200, student_login.get_json())
@@ -1221,6 +1490,8 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         finally:
             if headers:
                 client.post("/auth/logout", headers=headers)
+            if manager_headers:
+                client.post("/auth/logout", headers=manager_headers)
             db.session.execute(
                 text("DELETE FROM audit_events WHERE organization_id = :org_id"),
                 {"org_id": organization.id},
@@ -1400,6 +1671,250 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
             db.session.delete(organization)
             db.session.commit()
 
+    @patch("services.account_lifecycle.send_account_action_email")
+    def test_manager_student_csv_and_xlsx_import_is_validated_and_atomic(
+        self, _send_email
+    ):
+        marker = uuid4().hex
+        password = f"PostgreSQL-Import-Manager-{marker}"
+        manager_hash = bcrypt.generate_password_hash(password)
+        if isinstance(manager_hash, bytes):
+            manager_hash = manager_hash.decode("utf-8")
+        organization = Organization(
+            name=f"Import Integration Institute {marker[:8]}",
+            slug=f"import-integration-{marker}",
+            institution_type="college",
+            status="active",
+        )
+        db.session.add(organization)
+        db.session.flush()
+        department = OrganizationalUnit(
+            organization_id=organization.id,
+            unit_type="department",
+            name="Import Engineering",
+            code=f"IMP-{marker[:8]}",
+        )
+        db.session.add(department)
+        db.session.flush()
+        period = AcademicPeriod(
+            organization_id=organization.id,
+            department_id=department.id,
+            name=f"Import Year {marker[:8]}",
+            period_type="year",
+            status="active",
+        )
+        manager = User(
+            organization_id=organization.id,
+            public_id=f"IMPORT-MANAGER-{marker}",
+            email=f"import-manager-{marker}@example.invalid",
+            password_hash=manager_hash,
+            full_name="PostgreSQL Import Manager",
+            role="Manager",
+            is_active=True,
+            mfa_enabled=True,
+            mfa_secret_encrypted=encrypt_secret("JBSWY3DPEHPK3PXP"),
+        )
+        db.session.add_all([period, manager])
+        db.session.flush()
+        admin_hash = bcrypt.generate_password_hash(password)
+        if isinstance(admin_hash, bytes):
+            admin_hash = admin_hash.decode("utf-8")
+        admin = User(
+            organization_id=organization.id,
+            department_id=department.id,
+            public_id=f"IMPORT-ADMIN-{marker}",
+            email=f"import-admin-{marker}@example.invalid",
+            password_hash=admin_hash,
+            full_name="PostgreSQL Import Admin",
+            role="Admin",
+            is_active=True,
+        )
+        db.session.add(admin)
+        db.session.commit()
+
+        def cleanup_import_fixture():
+            db.session.rollback()
+            db.session.execute(
+                text("DELETE FROM audit_events WHERE organization_id = :org_id"),
+                {"org_id": organization.id},
+            )
+            db.session.execute(
+                text(
+                    "DELETE FROM password_reset_tokens WHERE user_id IN "
+                    "(SELECT id FROM users WHERE organization_id = :org_id)"
+                ),
+                {"org_id": organization.id},
+            )
+            db.session.execute(
+                text(
+                    "DELETE FROM sessions WHERE user_id IN "
+                    "(SELECT id FROM users WHERE organization_id = :org_id)"
+                ),
+                {"org_id": organization.id},
+            )
+            db.session.execute(
+                text("DELETE FROM users WHERE organization_id = :org_id"),
+                {"org_id": organization.id},
+            )
+            db.session.execute(
+                text("DELETE FROM academic_periods WHERE organization_id = :org_id"),
+                {"org_id": organization.id},
+            )
+            db.session.execute(
+                text("DELETE FROM organizational_units WHERE organization_id = :org_id"),
+                {"org_id": organization.id},
+            )
+            db.session.commit()
+            db.session.delete(organization)
+            db.session.commit()
+
+        self.addCleanup(cleanup_import_fixture)
+        client = self.app.test_client()
+        manager_login = client.post(
+            "/auth/login",
+            json={
+                "email": manager.email,
+                "password": password,
+                "totp_code": totp("JBSWY3DPEHPK3PXP"),
+            },
+        )
+        self.assertEqual(manager_login.status_code, 200, manager_login.get_json())
+        manager_headers = {
+            "Authorization": f"Bearer {manager_login.get_json()['access_token']}"
+        }
+        admin_login = client.post(
+            "/auth/login",
+            json={"email": admin.email, "password": password},
+        )
+        self.assertEqual(admin_login.status_code, 200, admin_login.get_json())
+        admin_headers = {
+            "Authorization": f"Bearer {admin_login.get_json()['access_token']}"
+        }
+        csv_payload = (
+            "full_name,email,department_key,year_sem_id\n"
+            f"CSV Student,csv-{marker}@example.invalid,{department.code},{period.id}\n"
+            f"Broken Student,broken-{marker}@example.invalid,UNKNOWN,{period.id}\n"
+        ).encode("utf-8")
+        preview = client.post(
+            "/admin/students/import",
+            headers=manager_headers,
+            data={
+                "mode": "preview",
+                "file": (BytesIO(csv_payload), "students.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(preview.status_code, 200, preview.get_json())
+        self.assertEqual(preview.get_json()["valid_rows"], 1)
+        self.assertEqual(preview.get_json()["invalid_rows"], 1)
+        self.assertEqual(
+            User.query.filter_by(
+                organization_id=organization.id,
+                role="Student",
+            ).count(),
+            0,
+        )
+
+        denied = client.post(
+            "/admin/students/import",
+            headers=admin_headers,
+            data={
+                "mode": "preview",
+                "file": (BytesIO(csv_payload), "students.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        invalid_import = client.post(
+            "/admin/students/import",
+            headers=manager_headers,
+            data={
+                "mode": "import",
+                "file": (BytesIO(csv_payload), "students.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(invalid_import.status_code, 422)
+        self.assertEqual(invalid_import.get_json()["imported"], 0)
+        self.assertEqual(
+            User.query.filter_by(
+                organization_id=organization.id,
+                role="Student",
+            ).count(),
+            0,
+        )
+
+        valid_csv = (
+            "full_name,email,department_key,year_sem_id\n"
+            f"CSV Student,csv-{marker}@example.invalid,{department.code},{period.id}\n"
+        ).encode("utf-8")
+        imported = client.post(
+            "/admin/students/import",
+            headers=manager_headers,
+            data={
+                "mode": "import",
+                "file": (BytesIO(valid_csv), "students.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(imported.status_code, 201, imported.get_json())
+        self.assertEqual(imported.get_json()["imported"], 1)
+        csv_student = User.query.filter_by(
+            organization_id=organization.id,
+            email=f"csv-{marker}@example.invalid",
+        ).one()
+        self.assertFalse(csv_student.is_active)
+        self.assertFalse(bcrypt.check_password_hash(csv_student.password_hash, "changeme123"))
+        self.assertEqual(
+            client.post(
+                "/auth/login",
+                json={
+                    "email": csv_student.email,
+                    "password": "PostgreSQL-Activated-Account-Password",
+                },
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            PasswordResetToken.query.filter_by(
+                user_id=csv_student.id,
+                purpose="activation",
+            ).count(),
+            1,
+        )
+
+        from openpyxl import Workbook
+
+        workbook = Workbook()
+        worksheet = workbook.active
+        worksheet.append(["full_name", "email", "department_key", "year_sem_id"])
+        worksheet.append(
+            [
+                "XLSX Student",
+                f"xlsx-{marker}@example.invalid",
+                department.code,
+                str(period.id),
+            ]
+        )
+        xlsx_payload = BytesIO()
+        workbook.save(xlsx_payload)
+        workbook.close()
+        xlsx_import = client.post(
+            "/admin/students/import",
+            headers=manager_headers,
+            data={
+                "mode": "import",
+                "file": (BytesIO(xlsx_payload.getvalue()), "students.xlsx"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(xlsx_import.status_code, 201, xlsx_import.get_json())
+        self.assertEqual(xlsx_import.get_json()["imported"], 1)
+
+        client.post("/auth/logout", headers=manager_headers)
+        client.post("/auth/logout", headers=admin_headers)
+
     def test_postgres_backup_is_created_and_validated(self):
         with tempfile.TemporaryDirectory(prefix="edunexus-pg-backup-") as directory:
             self.app.config["POSTGRES_BACKUP_DIRECTORY"] = directory
@@ -1412,6 +1927,64 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 self.assertTrue(backup.file_path.endswith(".dump.enc"))
             finally:
                 backup_path = Path(backup.file_path)
+                db.session.delete(backup)
+                db.session.commit()
+                if backup_path.exists():
+                    backup_path.unlink()
+
+    def test_uploaded_file_backup_is_encrypted_restorable_and_retained(self):
+        with tempfile.TemporaryDirectory(prefix="edunexus-file-backup-") as directory:
+            root = Path(directory)
+            uploads = root / "uploads-active"
+            backups = root / "backups"
+            restore_target = root / "staging-restore"
+            uploads.mkdir()
+            backups.mkdir()
+            source_file = uploads / "course-handout.txt"
+            source_file.write_bytes(b"PostgreSQL-backed resource file")
+            self.app.config.update(
+                {
+                    "UPLOAD_FOLDER": str(uploads),
+                    "POSTGRES_BACKUP_DIRECTORY": str(backups),
+                    "STORAGE_PROVIDER": "local",
+                    "BACKUP_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+                    "BACKUP_RETENTION_DAYS": 1,
+                }
+            )
+            backup = create_file_backup()
+            backup_path = Path(backup.file_path)
+            try:
+                self.assertEqual(backup.status, "completed")
+                self.assertTrue(str(backup_path).endswith(".tar.enc"))
+                decrypted = Fernet(
+                    self.app.config["BACKUP_ENCRYPTION_KEY"].encode("ascii")
+                ).decrypt(backup_path.read_bytes())
+                with tarfile.open(fileobj=BytesIO(decrypted), mode="r:") as archive:
+                    member = archive.extractfile("uploads/course-handout.txt")
+                    self.assertIsNotNone(member)
+                    self.assertEqual(
+                        member.read(),
+                        b"PostgreSQL-backed resource file",
+                    )
+
+                restored = restore_file_backup(backup_path, restore_target)
+                self.assertEqual(
+                    (restored / "course-handout.txt").read_bytes(),
+                    b"PostgreSQL-backed resource file",
+                )
+                with self.assertRaisesRegex(ValueError, "must not already exist"):
+                    restore_file_backup(backup_path, restore_target)
+                with self.assertRaisesRegex(ValueError, "separate from active uploads"):
+                    restore_file_backup(backup_path, uploads)
+
+                stale_file = backups / "stale-backup.tar"
+                stale_file.write_bytes(b"expired")
+                old_timestamp = datetime.utcnow().timestamp() - 3 * 86400
+                os.utime(stale_file, (old_timestamp, old_timestamp))
+                removed = apply_backup_retention()
+                self.assertIn(str(stale_file), removed)
+                self.assertFalse(stale_file.exists())
+            finally:
                 db.session.delete(backup)
                 db.session.commit()
                 if backup_path.exists():
@@ -1468,7 +2041,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                         revision = connection.execute(
                             text("SELECT version_num FROM alembic_version")
                         ).scalar_one()
-                        self.assertEqual(revision, "f6a8b2c4d9e1")
+                        self.assertEqual(revision, "4b1f8d2a6c90")
                         role_count = connection.execute(
                             text("SELECT count(*) FROM roles")
                         ).scalar_one()

@@ -6,10 +6,13 @@ import subprocess
 import tarfile
 import tempfile
 import hashlib
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from pathlib import PurePosixPath
 from uuid import uuid4
 
+from cryptography.fernet import InvalidToken
 from flask import current_app
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
@@ -21,6 +24,8 @@ from models.relational import BackupRecord
 def _backup_cipher():
     key = current_app.config.get("BACKUP_ENCRYPTION_KEY")
     if not key:
+        if current_app.config.get("ENV") == "production":
+            raise RuntimeError("Production backups require BACKUP_ENCRYPTION_KEY.")
         return None
     try:
         from cryptography.fernet import Fernet
@@ -29,37 +34,72 @@ def _backup_cipher():
         raise RuntimeError("BACKUP_ENCRYPTION_KEY must be a valid Fernet key") from exc
 
 
-def _tool(name):
+def _client_major(executable):
+    try:
+        result = subprocess.run(
+            [executable, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode:
+        return None
+    match = re.search(r"\b(\d+)(?:\.\d+)?", result.stdout or result.stderr)
+    return int(match.group(1)) if match else None
+
+
+def _tool(name, expected_major):
     configured_directory = current_app.config.get("POSTGRES_TOOLS_DIRECTORY")
     executable_name = f"{name}.exe" if os.name == "nt" else name
-    executable = (
+    candidates = [
         os.path.join(configured_directory, executable_name)
         if configured_directory
         else None
-    )
-    if executable and os.path.isfile(executable):
-        return executable
+    ]
     resolved = shutil.which(executable_name)
     if resolved:
-        return resolved
+        candidates.append(resolved)
     if os.name == "nt":
         install_root = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
         postgres_root = install_root / "PostgreSQL"
         if postgres_root.is_dir():
-            candidates = sorted(
-                postgres_root.glob(f"*/bin/{executable_name}"),
-                key=lambda path: tuple(
-                    int(part) for part in path.parent.parent.name.split(".")
-                ),
-                reverse=True,
-            )
-            for candidate in candidates:
-                if candidate.is_file():
-                    return str(candidate)
+            candidates.extend(postgres_root.glob(f"*/bin/{executable_name}"))
+    else:
+        candidates.append(
+            Path("/usr/lib/postgresql")
+            / str(expected_major)
+            / "bin"
+            / executable_name
+        )
+    seen = set()
+    for candidate in candidates:
+        if not candidate:
+            continue
+        candidate = str(candidate)
+        if candidate in seen or not os.path.isfile(candidate):
+            continue
+        seen.add(candidate)
+        if _client_major(candidate) == expected_major:
+            return candidate
     raise RuntimeError(
-        f"{name} was not found. Install PostgreSQL client tools and add them to PATH "
-        "or set POSTGRES_TOOLS_DIRECTORY."
+        f"A PostgreSQL {expected_major} client utility {name} was not found. "
+        "Install matching PostgreSQL client tools or set POSTGRES_TOOLS_DIRECTORY."
     )
+
+
+def _postgres_server_major(database_url):
+    engine = create_engine(database_url, pool_pre_ping=True)
+    try:
+        with engine.connect() as connection:
+            version_num = int(connection.scalar(text("SHOW server_version_num")))
+        return version_num // 10000
+    except Exception as exc:
+        raise RuntimeError("Unable to determine the PostgreSQL server version.") from exc
+    finally:
+        engine.dispose()
 
 
 def _connection_options(database_url):
@@ -128,8 +168,9 @@ def create_postgres_backup():
 
     connection_args, environment = _connection_options(database_url)
     try:
-        pg_dump = _tool("pg_dump")
-        pg_restore = _tool("pg_restore")
+        server_major = _postgres_server_major(database_url)
+        pg_dump = _tool("pg_dump", server_major)
+        pg_restore = _tool("pg_restore", server_major)
         result = subprocess.run(
             [
                 pg_dump,
@@ -201,70 +242,80 @@ def restore_postgres_backup(backup_path, target_database_url):
         raise ValueError("Backup file is missing or empty.")
     restore_path = path
     decrypted = None
-    if path.suffix == ".enc":
-        cipher = _backup_cipher()
-        if not cipher:
-            raise ValueError("Encrypted backup requires BACKUP_ENCRYPTION_KEY.")
-        with tempfile.NamedTemporaryFile(prefix="edunexus-restore-", suffix=".dump", delete=False) as handle:
-            decrypted = Path(handle.name)
-            try:
-                handle.write(cipher.decrypt(path.read_bytes()))
-            except Exception as exc:
-                decrypted.unlink(missing_ok=True)
-                raise ValueError("Encrypted backup authentication failed") from exc
-        restore_path = decrypted
-    pg_restore = _tool("pg_restore")
-    validation = subprocess.run(
-        [pg_restore, "--list", str(restore_path)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    if validation.returncode:
-        raise ValueError(
-            "Backup file is invalid: "
-            f"{validation.stderr.strip() or 'no diagnostic output'}"
-        )
-
-    connection_args, environment = _connection_options(target_database_url)
-    result = subprocess.run(
-        [
-            pg_restore,
-            "--exit-on-error",
-            "--clean",
-            "--if-exists",
-            "--no-owner",
-            "--no-acl",
-            *connection_args,
-            str(restore_path),
-        ],
-        env=environment,
-        capture_output=True,
-        text=True,
-        timeout=current_app.config.get("POSTGRES_RESTORE_TIMEOUT", 3600),
-        check=False,
-    )
-    if result.returncode:
-        if decrypted:
-            decrypted.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"pg_restore failed (exit {result.returncode}): "
-            f"{result.stderr.strip() or 'no diagnostic output'}"
-        )
-
-    engine = create_engine(target_database_url, pool_pre_ping=True)
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
+        if path.suffix == ".enc":
+            cipher = _backup_cipher()
+            if not cipher:
+                raise ValueError("Encrypted backup requires BACKUP_ENCRYPTION_KEY.")
+            with tempfile.NamedTemporaryFile(
+                prefix="edunexus-restore-",
+                suffix=".dump",
+                delete=False,
+            ) as handle:
+                decrypted = Path(handle.name)
+                try:
+                    decrypted_contents = cipher.decrypt(path.read_bytes())
+                except InvalidToken as exc:
+                    raise ValueError("Encrypted backup authentication failed") from exc
+                handle.write(decrypted_contents)
+            restore_path = decrypted
+
+        target_major = _postgres_server_major(target_database_url)
+        pg_restore = _tool("pg_restore", target_major)
+        validation = subprocess.run(
+            [pg_restore, "--list", str(restore_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        if validation.returncode:
+            raise ValueError(
+                "Backup file is invalid: "
+                f"{validation.stderr.strip() or 'no diagnostic output'}"
+            )
+
+        connection_args, environment = _connection_options(target_database_url)
+        result = subprocess.run(
+            [
+                pg_restore,
+                "--exit-on-error",
+                "--clean",
+                "--if-exists",
+                "--no-owner",
+                "--no-acl",
+                *connection_args,
+                str(restore_path),
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=current_app.config.get("POSTGRES_RESTORE_TIMEOUT", 3600),
+            check=False,
+        )
+        if result.returncode:
+            raise RuntimeError(
+                f"pg_restore failed (exit {result.returncode}): "
+                f"{result.stderr.strip() or 'no diagnostic output'}"
+            )
+
+        engine = create_engine(target_database_url, pool_pre_ping=True)
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+        finally:
+            engine.dispose()
     finally:
-        engine.dispose()
         if decrypted:
             decrypted.unlink(missing_ok=True)
 
 
 def create_file_backup():
+    if current_app.config.get("STORAGE_PROVIDER", "local").lower() != "local":
+        raise RuntimeError(
+            "Uploaded-file backup currently supports only the local storage provider."
+        )
     upload_root = Path(current_app.config.get("UPLOAD_FOLDER"))
     backup_directory = Path(
         current_app.config.get("POSTGRES_BACKUP_DIRECTORY")
@@ -308,6 +359,87 @@ def create_file_backup():
         temporary.unlink(missing_ok=True)
         _record_failure(record, error)
         raise
+
+
+def restore_file_backup(backup_path, target_directory):
+    """Restore a local file archive into a new staging directory only."""
+    active_uploads = Path(current_app.config["UPLOAD_FOLDER"]).resolve()
+    target = Path(target_directory).resolve()
+    if target == active_uploads or active_uploads in target.parents or target in active_uploads.parents:
+        raise ValueError("File restore target must be separate from active uploads.")
+    if target.exists():
+        raise ValueError("File restore target must not already exist.")
+    if current_app.config.get("STORAGE_PROVIDER", "local").lower() != "local":
+        raise ValueError("File restore currently supports only local storage.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    source = Path(backup_path)
+    if not source.is_file() or source.stat().st_size == 0:
+        raise ValueError("File backup is missing or empty.")
+    archive_path = source
+    decrypted_path = None
+    if source.suffix == ".enc":
+        cipher = _backup_cipher()
+        if not cipher:
+            raise ValueError("Encrypted file backup requires BACKUP_ENCRYPTION_KEY.")
+        with tempfile.NamedTemporaryFile(
+            prefix="edunexus-files-restore-",
+            suffix=".tar",
+            dir=target.parent,
+            delete=False,
+        ) as decrypted_file:
+            decrypted_path = Path(decrypted_file.name)
+            try:
+                decrypted_file.write(cipher.decrypt(source.read_bytes()))
+            except Exception as exc:
+                decrypted_path.unlink(missing_ok=True)
+                raise ValueError("Encrypted file backup authentication failed") from exc
+        archive_path = decrypted_path
+    elif current_app.config.get("ENV") == "production":
+        raise ValueError("Production file restores require an encrypted archive.")
+
+    staging = target.with_name(f"{target.name}.restore-{uuid4().hex}")
+    try:
+        with tarfile.open(archive_path, "r:") as archive:
+            members = archive.getmembers()
+            if not members:
+                raise ValueError("File backup archive is empty.")
+            for member in members:
+                relative = PurePosixPath(member.name)
+                if (
+                    relative.is_absolute()
+                    or "\\" in member.name
+                    or ":" in member.name
+                    or not relative.parts
+                    or relative.parts[0] != "uploads"
+                    or any(part in {"", ".", ".."} for part in relative.parts)
+                    or not (member.isdir() or member.isfile())
+                ):
+                    raise ValueError("File backup contains an unsafe archive path.")
+            staging.mkdir()
+            for member in members:
+                relative = PurePosixPath(member.name)
+                destination = staging.joinpath(*relative.parts)
+                if member.isdir():
+                    destination.mkdir(parents=True, exist_ok=True)
+                    continue
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                extracted = archive.extractfile(member)
+                if extracted is None:
+                    raise ValueError("File backup contains an unreadable file.")
+                with extracted, destination.open("wb") as output:
+                    shutil.copyfileobj(extracted, output)
+        staging.rename(target)
+        return target / "uploads"
+    except tarfile.TarError as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise ValueError("File backup archive is invalid.") from exc
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    finally:
+        if decrypted_path and decrypted_path.exists():
+            decrypted_path.unlink()
 
 
 def apply_backup_retention():

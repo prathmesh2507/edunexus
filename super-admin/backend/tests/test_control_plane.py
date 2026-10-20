@@ -30,8 +30,21 @@ PUBLIC_KEY_PATH.write_bytes(PRIVATE_KEY.public_key().public_bytes(
     serialization.Encoding.PEM,
     serialization.PublicFormat.SubjectPublicKeyInfo,
 ))
+INVITATION_PRIVATE_KEY = Ed25519PrivateKey.generate()
+INVITATION_PRIVATE_KEY_PATH = Path(TEMP_DIRECTORY.name) / "invitation-private.pem"
+INVITATION_PRIVATE_KEY_PATH.write_bytes(INVITATION_PRIVATE_KEY.private_bytes(
+    serialization.Encoding.PEM,
+    serialization.PrivateFormat.PKCS8,
+    serialization.NoEncryption(),
+))
+INVITATION_PUBLIC_KEY_PATH = Path(TEMP_DIRECTORY.name) / "invitation-public.pem"
+INVITATION_PUBLIC_KEY_PATH.write_bytes(INVITATION_PRIVATE_KEY.public_key().public_bytes(
+    serialization.Encoding.PEM,
+    serialization.PublicFormat.SubjectPublicKeyInfo,
+))
 
 environment = {
+    "FLASK_ENV": "testing",
     "SUPER_ADMIN_SECRET_KEY": "test-super-admin-secret-key-123456789",
     "SUPER_ADMIN_JWT_SECRET_KEY": "test-super-admin-jwt-secret-key-987654321",
     "SUPER_ADMIN_DATABASE_URL": "sqlite://",
@@ -40,15 +53,27 @@ environment = {
     "LICENSE_SIGNING_PUBLIC_KEY_FILE": str(PUBLIC_KEY_PATH),
     "RELEASE_SIGNING_PRIVATE_KEY_FILE": str(KEY_PATH),
     "RELEASE_SIGNING_PUBLIC_KEY_FILE": str(PUBLIC_KEY_PATH),
+    "MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE": str(INVITATION_PRIVATE_KEY_PATH),
+    "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE": str(INVITATION_PUBLIC_KEY_PATH),
 }
 with patch.dict(os.environ, environment):
     from app import create_app
     from extensions import bcrypt, db
-    from models import InstitutionRegistry, PlatformUser, SubscriptionPlan
+    from models import InstitutionRegistry, ManagerInvitation, PlatformUser, SubscriptionPlan
     from security.auth import decrypt_mfa_secret, encrypt_mfa_secret, totp
 
 
 class ControlPlaneTests(unittest.TestCase):
+    def test_non_testing_control_plane_rejects_sqlite(self):
+        with self.assertRaisesRegex(RuntimeError, "requires its own PostgreSQL database"):
+            create_app({
+                "TESTING": False,
+                "SECRET_KEY": environment["SUPER_ADMIN_SECRET_KEY"],
+                "JWT_SECRET_KEY": environment["SUPER_ADMIN_JWT_SECRET_KEY"],
+                "SQLALCHEMY_DATABASE_URI": "sqlite://",
+                "PLATFORM_MFA_ENCRYPTION_KEY": environment["PLATFORM_MFA_ENCRYPTION_KEY"],
+            })
+
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="platform-case-")
         self.app = create_app({
@@ -61,6 +86,8 @@ class ControlPlaneTests(unittest.TestCase):
             "LICENSE_SIGNING_PUBLIC_KEY_FILE": str(PUBLIC_KEY_PATH),
             "RELEASE_SIGNING_PRIVATE_KEY_FILE": str(KEY_PATH),
             "RELEASE_SIGNING_PUBLIC_KEY_FILE": str(PUBLIC_KEY_PATH),
+            "MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE": str(INVITATION_PRIVATE_KEY_PATH),
+            "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE": str(INVITATION_PUBLIC_KEY_PATH),
             "ARTIFACT_DIRECTORY": str(Path(self.directory.name) / "artifacts"),
             "TELEMETRY_ENABLED": True,
             "RATELIMIT_ENABLED": False,
@@ -204,6 +231,109 @@ class ControlPlaneTests(unittest.TestCase):
         self.assertEqual(archived.status_code, 200)
         restored = self.client.post(f"/api/v1/institutions/{institution_id}/restore", headers=headers)
         self.assertEqual(restored.status_code, 200)
+
+    def test_manager_invitation_email_signature_acceptance_and_revocation_status(self):
+        headers = self.login()
+        institution = self.client.post(
+            "/api/v1/institutions",
+            headers=headers,
+            json={
+                "institution_code": "INVITE-001",
+                "name": "Invitation College",
+                "institution_type": "college",
+                "official_email": "contact@invite.example",
+            },
+        ).get_json()
+        deployment = self.client.post(
+            "/api/v1/deployments",
+            headers=headers,
+            json={
+                "institution_id": institution["id"],
+                "installation_id": "invite-college-prod",
+                "deployment_type": "self_hosted",
+                "application_url": "https://invite.example",
+            },
+        )
+        self.assertEqual(deployment.status_code, 201, deployment.get_json())
+
+        with patch("app._send_manager_invitation") as send_email:
+            response = self.client.post(
+                f"/api/v1/institutions/{institution['id']}/manager-invitations",
+                headers=headers,
+                json={"email": "first.manager@invite.example"},
+            )
+        self.assertEqual(response.status_code, 201, response.get_json())
+        self.assertEqual(response.get_json()["status"], "sent")
+        self.assertNotIn("token", response.get_json())
+        send_email.assert_called_once()
+        invitation_url = send_email.call_args.args[1]
+        token = invitation_url.split("#token=", 1)[1]
+        encoded_payload, encoded_signature = token.split(".", 1)
+        payload_bytes = base64.urlsafe_b64decode(
+            encoded_payload + "=" * (-len(encoded_payload) % 4)
+        )
+        signature = base64.urlsafe_b64decode(
+            encoded_signature + "=" * (-len(encoded_signature) % 4)
+        )
+        INVITATION_PRIVATE_KEY.public_key().verify(signature, payload_bytes)
+        payload = json.loads(payload_bytes)
+        self.assertEqual(payload["institution_id"], institution["id"])
+        self.assertEqual(payload["email"], "first.manager@invite.example")
+        self.assertLessEqual(payload["expires_at"] - payload["issued_at"], 86400)
+
+        status = self.client.post(
+            "/api/v1/invitations/status",
+            json={"token": token},
+        )
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.get_json()["status"], "active")
+
+        accepted = self.client.post(
+            "/api/v1/invitations/accepted",
+            json={"token": token},
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.get_json())
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/invitations/status",
+                json={"token": token},
+            ).get_json()["status"],
+            "accepted",
+        )
+        row = db.session.scalar(
+            select(ManagerInvitation).where(
+                ManagerInvitation.invitation_id == payload["invitation_id"]
+            )
+        )
+        self.assertEqual(row.status, "accepted")
+
+        with patch("app._send_manager_invitation") as send_second_email:
+            second = self.client.post(
+                f"/api/v1/institutions/{institution['id']}/manager-invitations",
+                headers=headers,
+                json={"email": "replacement.manager@invite.example"},
+            )
+        self.assertEqual(second.status_code, 201, second.get_json())
+        second_token = send_second_email.call_args.args[1].split("#token=", 1)[1]
+        revoke = self.client.post(
+            f"/api/v1/institutions/{institution['id']}/manager-invitations/"
+            f"{second.get_json()['invitation_id']}/revoke",
+            headers=headers,
+        )
+        self.assertEqual(revoke.status_code, 200)
+        revoked = self.client.post(
+            "/api/v1/invitations/status",
+            json={"token": second_token},
+        )
+        self.assertEqual(revoked.status_code, 410)
+        self.assertEqual(revoked.get_json()["status"], "revoked")
+
+        tampered = second_token[:-1] + ("A" if second_token[-1] != "A" else "B")
+        invalid = self.client.post(
+            "/api/v1/invitations/status",
+            json={"token": tampered},
+        )
+        self.assertEqual(invalid.status_code, 401)
 
     def test_deployment_credentials_scope_telemetry_and_schema_isolation(self):
         headers = self.login()

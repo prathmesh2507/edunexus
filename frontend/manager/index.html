@@ -35,6 +35,32 @@
       <!-- STATS GRID -->
       <div class="stats-grid" id="statsGrid"></div>
 
+      <section class="section-block card" aria-labelledby="studentImportTitle">
+        <h2 class="section-title" id="studentImportTitle">Bulk student import</h2>
+        <p>
+          Upload a CSV or XLSX file with columns
+          <code>full_name,email,department_key,year_sem_id</code>.
+          Preview validates every row before import.
+        </p>
+        <form id="studentImportForm">
+          <label for="studentImportFile">Student list (.csv or .xlsx)</label>
+          <input id="studentImportFile" type="file" accept=".csv,.xlsx" required>
+          <div class="section-header">
+            <button type="button" id="studentImportPreview">Preview rows</button>
+            <button type="button" id="studentImportCommit" disabled>Import valid rows</button>
+          </div>
+        </form>
+        <p id="studentImportStatus" role="status" aria-live="polite"></p>
+        <div class="table-scroll">
+          <table class="table" id="studentImportTable">
+            <thead>
+              <tr><th>Row</th><th>Name</th><th>Email</th><th>Department</th><th>Status</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- CHARTS -->
       <div class="charts-wrapper">
         <!-- DONUT CHART -->
@@ -119,5 +145,6 @@
     </script>
 
     <script src="../assets/js/manager-js/manager.js"></script>
+    <script src="../assets/js/manager-js/student-import.js"></script>
   </body>
 </html>

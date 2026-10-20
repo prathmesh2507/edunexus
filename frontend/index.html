@@ -80,9 +80,20 @@
       </span>
     </div>
 
+    <div class="input-group" id="mfaInputGroup" hidden>
+      <input id="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" maxlength="6" pattern="[0-9]{6}" />
+    </div>
+
+    <a id="mfaSetupLink" href="/mfa-setup.html" hidden>Set up authenticator MFA</a>
     <button id="loginBtn" class="primary-btn">Sign In</button>
+    <div class="account-recovery">
+      <button id="passwordResetRequest" type="button">Forgot password?</button>
+      <button id="activationRequest" type="button">Resend activation email</button>
+      <button id="emailVerificationRequest" type="button">Verify email address</button>
+    </div>
 
     <p id="errorMsg"></p>
+    <p id="recoveryMsg" role="status" aria-live="polite"></p>
   </div>
 
   <footer>
