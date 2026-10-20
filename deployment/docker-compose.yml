@@ -1,0 +1,31 @@
+services:
+  postgres:
+    image: postgres:16.6
+    restart: unless-stopped
+    env_file:
+      - ../backend/.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-edunexus}
+      POSTGRES_USER: ${POSTGRES_USER:-edunexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+  web:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../backend/.env
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - uploads-data:/data/uploads
+      - backup-data:/data/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  postgres-data:
+  uploads-data:
+  backup-data:

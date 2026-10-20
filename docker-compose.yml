@@ -1,20 +1,49 @@
-version: '3.8'
 services:
+  postgres:
+    image: postgres:16.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-edunexus}
+      POSTGRES_USER: ${POSTGRES_USER:-edunexus}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edunexus} -d ${POSTGRES_DB:-edunexus}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   web:
-    build: ./backend
-    ports:
-      - "5000:5000"
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
     env_file:
       - ./backend/.env
-    depends_on:
-      - mongo
-  mongo:
-    image: mongo:6
-    restart: always
+    environment:
+      FLASK_ENV: production
+      DATABASE_BACKEND: postgres
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-edunexus}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-edunexus}
+      UPLOAD_FOLDER: /data/uploads
+      BACKUP_FOLDER: /data/backups
+      POSTGRES_BACKUP_DIRECTORY: /data/backups
     ports:
-      - "27017:27017"
+      - "127.0.0.1:5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
-      - mongo-data:/data/db
+      - uploads-data:/data/uploads
+      - backup-data:/data/backups
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health/ready', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
 volumes:
-  mongo-data:
+  postgres-data:
+  uploads-data:
+  backup-data:

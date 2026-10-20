@@ -3,7 +3,10 @@
 import os
 import shutil
 import subprocess
-from datetime import datetime, timezone
+import tarfile
+import tempfile
+import hashlib
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,6 +16,17 @@ from sqlalchemy.engine import make_url
 
 from extensions import db
 from models.relational import BackupRecord
+
+
+def _backup_cipher():
+    key = current_app.config.get("BACKUP_ENCRYPTION_KEY")
+    if not key:
+        return None
+    try:
+        from cryptography.fernet import Fernet
+        return Fernet(key.encode("ascii") if isinstance(key, str) else key)
+    except Exception as exc:
+        raise RuntimeError("BACKUP_ENCRYPTION_KEY must be a valid Fernet key") from exc
 
 
 def _tool(name):
@@ -153,7 +167,16 @@ def create_postgres_backup():
                 "The generated backup failed pg_restore validation: "
                 f"{validation.stderr.strip() or 'no diagnostic output'}"
             )
-        temporary.replace(destination)
+        cipher = _backup_cipher()
+        if cipher:
+            encrypted = destination.with_suffix(".dump.enc")
+            encrypted.write_bytes(cipher.encrypt(temporary.read_bytes()))
+            temporary.unlink()
+            destination = encrypted
+            record.file_path = str(destination)
+            record.backup_type = "postgresql-custom-encrypted"
+        else:
+            temporary.replace(destination)
         record.size_bytes = destination.stat().st_size
         record.status = "completed"
         db.session.commit()
@@ -176,9 +199,23 @@ def restore_postgres_backup(backup_path, target_database_url):
     path = Path(backup_path)
     if not path.is_file() or path.stat().st_size == 0:
         raise ValueError("Backup file is missing or empty.")
+    restore_path = path
+    decrypted = None
+    if path.suffix == ".enc":
+        cipher = _backup_cipher()
+        if not cipher:
+            raise ValueError("Encrypted backup requires BACKUP_ENCRYPTION_KEY.")
+        with tempfile.NamedTemporaryFile(prefix="edunexus-restore-", suffix=".dump", delete=False) as handle:
+            decrypted = Path(handle.name)
+            try:
+                handle.write(cipher.decrypt(path.read_bytes()))
+            except Exception as exc:
+                decrypted.unlink(missing_ok=True)
+                raise ValueError("Encrypted backup authentication failed") from exc
+        restore_path = decrypted
     pg_restore = _tool("pg_restore")
     validation = subprocess.run(
-        [pg_restore, "--list", str(path)],
+        [pg_restore, "--list", str(restore_path)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         text=True,
@@ -201,7 +238,7 @@ def restore_postgres_backup(backup_path, target_database_url):
             "--no-owner",
             "--no-acl",
             *connection_args,
-            str(path),
+            str(restore_path),
         ],
         env=environment,
         capture_output=True,
@@ -210,6 +247,8 @@ def restore_postgres_backup(backup_path, target_database_url):
         check=False,
     )
     if result.returncode:
+        if decrypted:
+            decrypted.unlink(missing_ok=True)
         raise RuntimeError(
             f"pg_restore failed (exit {result.returncode}): "
             f"{result.stderr.strip() or 'no diagnostic output'}"
@@ -221,3 +260,71 @@ def restore_postgres_backup(backup_path, target_database_url):
             connection.execute(text("SELECT 1"))
     finally:
         engine.dispose()
+        if decrypted:
+            decrypted.unlink(missing_ok=True)
+
+
+def create_file_backup():
+    upload_root = Path(current_app.config.get("UPLOAD_FOLDER"))
+    backup_directory = Path(
+        current_app.config.get("POSTGRES_BACKUP_DIRECTORY")
+        or os.path.join(current_app.instance_path, "backups")
+    )
+    backup_directory.mkdir(parents=True, exist_ok=True)
+    record = BackupRecord(
+        organization_id=None,
+        backup_type="uploaded-files",
+        status="started",
+    )
+    db.session.add(record)
+    db.session.flush()
+
+    filename = f"edunexus-files-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}-{uuid4().hex}.tar"
+    destination = backup_directory / filename
+    temporary = destination.with_suffix(".tar.partial")
+    record.file_path = str(destination)
+    db.session.commit()
+    try:
+        with tarfile.open(temporary, "w") as archive:
+            if upload_root.exists():
+                archive.add(upload_root, arcname="uploads")
+        cipher = _backup_cipher()
+        if cipher:
+            encrypted = destination.with_suffix(".tar.enc")
+            encrypted.write_bytes(cipher.encrypt(temporary.read_bytes()))
+            temporary.unlink()
+            destination = encrypted
+            record.file_path = str(destination)
+            record.backup_type = "uploaded-files-encrypted"
+        else:
+            temporary.replace(destination)
+        digest = hashlib.sha256(destination.read_bytes()).hexdigest()
+        record.size_bytes = destination.stat().st_size
+        record.error_message = f"sha256={digest}"
+        record.status = "completed"
+        db.session.commit()
+        return record
+    except Exception as error:
+        temporary.unlink(missing_ok=True)
+        _record_failure(record, error)
+        raise
+
+
+def apply_backup_retention():
+    retention_days = int(current_app.config.get("BACKUP_RETENTION_DAYS", 30))
+    cutoff = datetime.now(timezone.utc).timestamp() - retention_days * 86400
+    directory = Path(
+        current_app.config.get("POSTGRES_BACKUP_DIRECTORY")
+        or os.path.join(current_app.instance_path, "backups")
+    )
+    removed = []
+    if directory.exists():
+        for path in directory.iterdir():
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed.append(str(path))
+    db.session.query(BackupRecord).filter(
+        BackupRecord.created_at < datetime.now(timezone.utc) - timedelta(days=retention_days)
+    ).delete(synchronize_session=False)
+    db.session.commit()
+    return removed

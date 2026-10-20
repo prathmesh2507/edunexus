@@ -25,3 +25,6 @@ apscheduler
 flask_limiter
 python-docx
 openpyxl
+gunicorn==23.0.0
+cryptography==46.0.3
+boto3==1.42.9

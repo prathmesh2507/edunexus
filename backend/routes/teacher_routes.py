@@ -128,8 +128,17 @@ def _relational_teacher_records():
 
 
 # File upload configuration
-UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'uploads', 'resources')
-os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER") or os.path.join(
+    os.path.dirname(os.path.dirname(__file__)),
+    "uploads",
+)
+
+
+def _resource_upload_folder():
+    root = UPLOAD_FOLDER
+    if root == os.environ.get("UPLOAD_FOLDER"):
+        root = current_app.config.get("UPLOAD_FOLDER") or root
+    return os.path.join(root, "resources")
 
 # --------------------------
 # Helper Functions
@@ -1427,9 +1436,26 @@ def upload_resource():
 
     # Save file
     try:
-        file_path = organize_by_date(UPLOAD_FOLDER, file_record['unique_filename'])
-        os.makedirs(os.path.dirname(file_path), exist_ok=True)
-        file.save(file_path)
+        if _postgres_enabled():
+            from services.storage import get_storage_provider
+
+            data = file.read()
+            provider = get_storage_provider(current_app)
+            teacher_placeholder, organization_id_placeholder = _relational_teacher_records()
+            if not teacher_placeholder or not organization_id_placeholder:
+                return jsonify(error_response("Teacher not found")), 404
+            file_path = provider.save(
+                data,
+                institution_id=str(organization_id_placeholder),
+                category="resources",
+                filename=file_record["unique_filename"],
+            )
+        else:
+            upload_folder = _resource_upload_folder()
+            file_path = organize_by_date(upload_folder, file_record['unique_filename'])
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+            file.seek(0)
+            file.save(file_path)
     except Exception as e:
         return jsonify(error_response(f"File save failed: {str(e)}")), 500
 
@@ -1443,7 +1469,7 @@ def upload_resource():
         course = _relational_course(course_id)
         if not teacher or not course or course.organization_id != organization_id:
             return jsonify(error_response("Course not found")), 404
-        storage_key = os.path.relpath(file_path, UPLOAD_FOLDER)
+        storage_key = file_path
         resource = LearningResource(
             organization_id=organization_id,
             course_id=course.id,
@@ -1465,14 +1491,28 @@ def upload_resource():
         )
         try:
             db.session.add(resource)
+            from models.relational import FileAsset
+            from services.storage import get_storage_provider
+
+            provider = get_storage_provider(current_app)
+            metadata = provider.get_metadata(storage_key)
+            db.session.add(FileAsset(
+                organization_id=organization_id,
+                uploader_id=teacher.id,
+                original_filename=file_record["original_filename"],
+                safe_filename=file_record["unique_filename"],
+                storage_key=storage_key,
+                size_bytes=metadata["size"],
+                mime_type=metadata.get("mime_type"),
+                category="resources",
+                sha256=metadata.get("sha256"),
+            ))
             db.session.commit()
         except Exception:
             db.session.rollback()
             try:
-                os.remove(file_path)
-            except FileNotFoundError:
-                pass
-            except OSError:
+                get_storage_provider(current_app).delete(storage_key)
+            except Exception:
                 current_app.logger.exception(
                     "Unable to remove uncommitted resource upload %s",
                     file_path,
@@ -1625,6 +1665,13 @@ def delete_resource(file_id):
             return jsonify(error_response("Resource not found or unauthorized")), 404
         resource.is_active = False
         try:
+            from services.storage import get_storage_provider
+            from models.relational import FileAsset
+            get_storage_provider(current_app).delete(resource.storage_key)
+            FileAsset.query.filter_by(
+                organization_id=organization_id,
+                storage_key=resource.storage_key,
+            ).delete(synchronize_session=False)
             db.session.commit()
         except Exception:
             db.session.rollback()
@@ -1684,16 +1731,14 @@ def download_resource(file_id):
             return jsonify(error_response("You are not assigned to this course")), 403
         if not resource.storage_key:
             return jsonify(error_response("Resource file is missing from storage")), 404
-        root = os.path.abspath(UPLOAD_FOLDER)
-        resolved = os.path.abspath(os.path.join(root, resource.storage_key))
         try:
-            within_upload_root = os.path.commonpath([root, resolved]) == root
-        except ValueError:
-            within_upload_root = False
-        if not within_upload_root:
-            return jsonify(error_response("Invalid resource path")), 400
-        if not os.path.isfile(resolved):
+            from services.storage import get_storage_provider
+            provider = get_storage_provider(current_app)
+            data = provider.read(resource.storage_key)
+        except FileNotFoundError:
             return jsonify(error_response("Resource file is missing from storage")), 404
+        except (ValueError, OSError):
+            return jsonify(error_response("Invalid resource path")), 400
         metadata = resource.metadata_json or {}
         metadata["download_count"] = int(metadata.get("download_count", 0)) + 1
         resource.metadata_json = metadata
@@ -1704,7 +1749,7 @@ def download_resource(file_id):
             current_app.logger.exception("PostgreSQL resource download update failed")
             return jsonify(error_response("Resource could not be downloaded")), 500
         return send_file(
-            resolved,
+            BytesIO(data),
             as_attachment=True,
             download_name=metadata.get("original_filename", resource.title),
         )
@@ -1719,7 +1764,7 @@ def download_resource(file_id):
     file_path = resource.get("file_path")
     if not file_path or not os.path.isfile(file_path):
         return jsonify(error_response("Resource file is missing from storage")), 404
-    root = os.path.abspath(UPLOAD_FOLDER)
+    root = os.path.abspath(_resource_upload_folder())
     resolved = os.path.abspath(file_path)
     try:
         within_upload_root = os.path.commonpath([root, resolved]) == root

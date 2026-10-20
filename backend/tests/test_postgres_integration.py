@@ -8,6 +8,7 @@ from pathlib import Path
 from uuid import uuid4
 from io import BytesIO
 from unittest.mock import patch
+from cryptography.fernet import Fernet
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -1402,11 +1403,13 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
     def test_postgres_backup_is_created_and_validated(self):
         with tempfile.TemporaryDirectory(prefix="edunexus-pg-backup-") as directory:
             self.app.config["POSTGRES_BACKUP_DIRECTORY"] = directory
+            self.app.config["BACKUP_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
             backup = create_postgres_backup()
             try:
                 self.assertEqual(backup.status, "completed")
                 self.assertTrue(Path(backup.file_path).is_file())
                 self.assertGreater(Path(backup.file_path).stat().st_size, 0)
+                self.assertTrue(backup.file_path.endswith(".dump.enc"))
             finally:
                 backup_path = Path(backup.file_path)
                 db.session.delete(backup)
@@ -1439,9 +1442,13 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory(prefix="edunexus-pg-backup-") as directory:
             self.app.config["POSTGRES_BACKUP_DIRECTORY"] = directory
+            self.app.config["BACKUP_ENCRYPTION_KEY"] = Fernet.generate_key().decode("ascii")
             backup = None
             stage_created = False
             try:
+                source_role_count = db.session.execute(
+                    text("SELECT count(*) FROM roles")
+                ).scalar_one()
                 backup = create_postgres_backup()
                 self.assertEqual(backup.status, "completed")
                 self.assertTrue(Path(backup.file_path).is_file())
@@ -1461,11 +1468,11 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                         revision = connection.execute(
                             text("SELECT version_num FROM alembic_version")
                         ).scalar_one()
-                        self.assertEqual(revision, "274308a72f14")
+                        self.assertEqual(revision, "f6a8b2c4d9e1")
                         role_count = connection.execute(
                             text("SELECT count(*) FROM roles")
                         ).scalar_one()
-                        self.assertEqual(role_count, 5)
+                        self.assertEqual(role_count, source_role_count)
                 finally:
                     stage_engine.dispose()
             finally:

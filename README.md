@@ -1,13 +1,14 @@
 # EduNexus
 
-EduNexus is a college-management application with a Flask/MongoDB API and a
-vanilla HTML, CSS, and JavaScript frontend. Flask serves the frontend directly;
-no separate frontend build step is required.
+EduNexus is a self-hosted institutional management platform with a Flask API
+and vanilla HTML, CSS, and JavaScript frontend. PostgreSQL is the production
+database standard; MongoDB remains available as a compatibility/migration path.
+Flask serves the frontend directly, with no separate frontend build.
 
 ## Requirements
 
 - Python 3.9 or newer
-- MongoDB 4.4 or newer
+- PostgreSQL 16 or MongoDB 4.4+ for compatibility migration
 - Node.js (only needed for JavaScript syntax checks)
 
 ## Local setup (Windows PowerShell)
@@ -22,12 +23,12 @@ Copy-Item .env.example backend\.env
 ```
 
 Edit `backend\.env` and set unique `SECRET_KEY` and `JWT_SECRET_KEY` values.
-Ensure MongoDB is running and set `MONGO_URI` to the database you intend to use.
-Then initialize indexes and start Flask:
+For PostgreSQL development set `DATABASE_BACKEND=postgres` and `DATABASE_URL`.
+Then initialize/upgrade the database and start Flask:
 
 ```powershell
-py backend\init_database.py
 Set-Location backend
+py -m flask --app app db upgrade
 py app.py
 ```
 

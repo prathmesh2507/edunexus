@@ -57,8 +57,44 @@ def create_app(test_config=None):
     jwt.init_app(app)
     limiter.init_app(app)
     if app.config.get("SQLALCHEMY_DATABASE_URI"):
+        if str(app.config["SQLALCHEMY_DATABASE_URI"]).startswith("sqlite"):
+            app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+                "pool_pre_ping": True,
+            }
         db.init_app(app)
         migrate.init_app(app, db)
+
+    @app.after_request
+    def add_security_headers(response):
+        for header, value in app.config["SECURITY_HEADERS"].items():
+            response.headers.setdefault(header, value)
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        return response
+
+    @app.before_request
+    def enforce_request_limits():
+        # Flask's MAX_CONTENT_LENGTH is enforced before the view executes.
+        return None
+
+    @app.get("/health/live")
+    def liveness():
+        return {"status": "ok"}, 200
+
+    @app.get("/health/ready")
+    def readiness():
+        if app.config.get("DATABASE_BACKEND") == "postgres":
+            try:
+                with db.engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+                return {"status": "ready", "database": "postgresql"}, 200
+            except Exception:
+                return {"status": "not-ready", "database": "postgresql"}, 503
+        try:
+            mongo.db.command("ping")
+            return {"status": "ready", "database": "mongodb"}, 200
+        except Exception:
+            return {"status": "not-ready", "database": "mongodb"}, 503
 
     # Import models to register them with SQLAlchemy
     if app.config.get("SQLALCHEMY_DATABASE_URI"):
@@ -85,6 +121,8 @@ def create_app(test_config=None):
     from routes.student_routes import student_bp
     from routes.settings_routes import settings_bp
     from routes.librarian_routes import librarian_bp
+    from routes.setup_routes import setup_bp
+    from routes.platform_routes import platform_bp
 
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(manager_bp, url_prefix="/manager")
@@ -93,6 +131,8 @@ def create_app(test_config=None):
     app.register_blueprint(student_bp, url_prefix="/student")
     app.register_blueprint(settings_bp, url_prefix="/settings")
     app.register_blueprint(librarian_bp, url_prefix="/librarian")
+    app.register_blueprint(setup_bp, url_prefix="/setup")
+    app.register_blueprint(platform_bp, url_prefix="/platform")
 
     app.config["BACKUP_JOB"] = auto_backup_job
     if (

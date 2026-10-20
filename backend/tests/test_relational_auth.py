@@ -245,6 +245,45 @@ class RelationalAuthTests(unittest.TestCase):
             self.assertEqual(record.status, "failed")
             self.assertIn("pg_dump is missing", record.error_message)
 
+    def test_platform_owner_requires_mfa_and_cannot_expose_academic_data(self):
+        password_hash = bcrypt.generate_password_hash("platform-owner-test-password")
+        if isinstance(password_hash, bytes):
+            password_hash = password_hash.decode("utf-8")
+        self.app.config.update(
+            PLATFORM_OWNER_USERNAME="platform-owner",
+            PLATFORM_OWNER_PASSWORD_HASH=password_hash,
+            PLATFORM_OWNER_TOTP_SECRET="JBSWY3DPEHPK3PXP",
+        )
+        from routes.platform_routes import _totp
+
+        denied = self.client.post(
+            "/platform/login",
+            json={
+                "username": "platform-owner",
+                "password": "platform-owner-test-password",
+                "totp_code": "000000",
+            },
+        )
+        self.assertEqual(denied.status_code, 401)
+
+        accepted = self.client.post(
+            "/platform/login",
+            json={
+                "username": "platform-owner",
+                "password": "platform-owner-test-password",
+                "totp_code": _totp("JBSWY3DPEHPK3PXP"),
+            },
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.get_json())
+        headers = {"Authorization": f"Bearer {accepted.get_json()['access_token']}"}
+        health = self.client.get("/platform/health", headers=headers)
+        self.assertEqual(health.status_code, 200, health.get_json())
+        self.assertFalse(health.get_json()["academic_data_exposure"])
+        self.assertEqual(
+            self.client.get("/platform/academic/anything").status_code,
+            404,
+        )
+
     def test_public_system_settings_use_relational_defaults(self):
         response = self.client.get("/settings")
         self.assertEqual(response.status_code, 200, response.get_json())

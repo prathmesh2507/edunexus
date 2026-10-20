@@ -17,18 +17,28 @@ def _database_url():
     return url
 
 
+def _database_engine_options(database_url):
+    base = {"pool_recycle": int(os.environ.get("DB_POOL_RECYCLE", "1800")), "pool_pre_ping": True}
+    if database_url and not str(database_url).startswith("sqlite"):
+        base.update({
+            "pool_size": int(os.environ.get("DB_POOL_SIZE", "10")),
+            "max_overflow": int(os.environ.get("DB_MAX_OVERFLOW", "20")),
+        })
+    return base
+
+
 class Config:
     """Base configuration with development defaults"""
 
     # Security: These MUST be set via environment variables in production
     SECRET_KEY = os.environ.get("SECRET_KEY", "edunexus-development-secret-change-before-deploy")
     JWT_SECRET_KEY = os.environ.get("JWT_SECRET_KEY", "edunexus-development-jwt-change-before-deploy")
-    MONGO_URI = os.environ.get("MONGO_URI", "mongodb://localhost:27017/edunexus")
+    MONGO_URI = os.environ.get("MONGO_URI", "")
 
     # Optional while existing application routes are still MongoDB-backed.
     SQLALCHEMY_DATABASE_URI = _database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = {"pool_recycle": 3600, "pool_pre_ping": True}
+    SQLALCHEMY_ENGINE_OPTIONS = _database_engine_options(SQLALCHEMY_DATABASE_URI)
     # Keep production traffic on the proven MongoDB path until PostgreSQL
     # migration and workflow acceptance tests are complete.
     DATABASE_BACKEND = os.environ.get("DATABASE_BACKEND", "mongodb").lower()
@@ -55,8 +65,15 @@ class Config:
     JWT_REFRESH_TOKEN_EXPIRES = timedelta(days=30)
 
     # File Upload Configuration
-    UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), 'uploads')
-    MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max file size (security limit)
+    UPLOAD_FOLDER = os.environ.get("UPLOAD_FOLDER") or os.path.join(os.path.dirname(__file__), 'uploads')
+    MAX_UPLOAD_SIZE_MB = int(os.environ.get("MAX_UPLOAD_SIZE_MB", "16"))
+    MAX_CONTENT_LENGTH = MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    STORAGE_PROVIDER = os.environ.get("STORAGE_PROVIDER", "local").lower()
+    S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL") or None
+    S3_BUCKET = os.environ.get("S3_BUCKET") or None
+    S3_ACCESS_KEY = os.environ.get("S3_ACCESS_KEY") or None
+    S3_SECRET_KEY = os.environ.get("S3_SECRET_KEY") or None
+    S3_REGION = os.environ.get("S3_REGION") or "auto"
 
     # Allowed file extensions
     ALLOWED_EXTENSIONS = {
@@ -93,6 +110,23 @@ class Config:
         if origin.strip()
     ]
     AUTO_BACKUP_ENABLED = os.environ.get("AUTO_BACKUP_ENABLED", "false").lower() == "true"
+    BACKUP_FOLDER = os.environ.get("BACKUP_FOLDER") or os.path.join(os.path.dirname(__file__), "backups")
+    BACKUP_RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
+    BACKUP_ENCRYPTION_KEY = os.environ.get("BACKUP_ENCRYPTION_KEY") or None
+    LICENSE_FILE = os.environ.get("LICENSE_FILE")
+    LICENSE_PUBLIC_KEY = os.environ.get("LICENSE_PUBLIC_KEY")
+    INSTITUTION_ID = os.environ.get("INSTITUTION_ID")
+    INSTITUTION_NAME = os.environ.get("INSTITUTION_NAME")
+    TELEMETRY_ENABLED = os.environ.get("TELEMETRY_ENABLED", "false").lower() == "true"
+    CONTROL_PLANE_URL = os.environ.get("CONTROL_PLANE_URL")
+    PLATFORM_OWNER_USERNAME = os.environ.get("PLATFORM_OWNER_USERNAME")
+    PLATFORM_OWNER_PASSWORD_HASH = os.environ.get("PLATFORM_OWNER_PASSWORD_HASH")
+    PLATFORM_OWNER_TOTP_SECRET = os.environ.get("PLATFORM_OWNER_TOTP_SECRET")
+    APP_URL = os.environ.get("APP_URL", "http://localhost:5000")
+    APP_VERSION = os.environ.get("APP_VERSION", "0.1.0")
+    SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
+    SESSION_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = os.environ.get("SESSION_COOKIE_SAMESITE", "Lax")
 
 
 class DevelopmentConfig(Config):
@@ -150,7 +184,11 @@ def get_config():
     env = os.environ.get('FLASK_ENV', 'development')
     selected = config.get(env, config['default'])
     if env == "production":
-        required = ("SECRET_KEY", "JWT_SECRET_KEY", "MONGO_URI")
+        required = ["SECRET_KEY", "JWT_SECRET_KEY"]
+        if os.environ.get("DATABASE_BACKEND", "mongodb").lower() == "mongodb":
+            required.append("MONGO_URI")
+        else:
+            required.append("DATABASE_URL")
         missing = [key for key in required if not os.environ.get(key)]
         if missing:
             raise RuntimeError(

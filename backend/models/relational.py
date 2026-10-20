@@ -808,6 +808,80 @@ class SystemSetting(TimestampMixin, db.Model):
     )
 
 
+class FileAsset(TimestampMixin, db.Model):
+    __tablename__ = "file_assets"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(
+        Uuid(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    uploader_id = db.Column(Uuid(as_uuid=True))
+    original_filename = db.Column(String(255), nullable=False)
+    safe_filename = db.Column(String(255), nullable=False)
+    storage_key = db.Column(String(500), nullable=False)
+    size_bytes = db.Column(Integer, nullable=False)
+    mime_type = db.Column(String(160))
+    category = db.Column(String(80), nullable=False)
+    sha256 = db.Column(String(64))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "uploader_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_file_assets_org_uploader",
+        ),
+        UniqueConstraint("organization_id", "storage_key", name="uq_file_assets_org_key"),
+        Index("ix_file_assets_org_category", "organization_id", "category"),
+    )
+
+
+class LicenseActivation(TimestampMixin, db.Model):
+    __tablename__ = "license_activations"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    institution_id = db.Column(String(120), nullable=False)
+    license_id = db.Column(String(120), nullable=False)
+    status = db.Column(String(24), nullable=False)
+    payload = db.Column(JSON, nullable=False)
+
+    __table_args__ = (
+        Index("ix_license_activations_institution", "institution_id"),
+    )
+
+
+class PlatformAuditEvent(TimestampMixin, db.Model):
+    __tablename__ = "platform_audit_events"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    actor = db.Column(String(120), nullable=False)
+    action = db.Column(String(80), nullable=False)
+    status = db.Column(String(24), nullable=False)
+    ip_address = db.Column(String(80))
+    details = db.Column(JSON, nullable=False, default=dict)
+
+    __table_args__ = (
+        Index("ix_platform_audit_action_created", "action", "created_at"),
+    )
+
+
+class TelemetryHeartbeat(TimestampMixin, db.Model):
+    __tablename__ = "telemetry_heartbeats"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    institution_id = db.Column(String(120), nullable=False)
+    installation_id = db.Column(String(120), nullable=False)
+    application_version = db.Column(String(40), nullable=False)
+    license_status = db.Column(String(24), nullable=False)
+    health_status = db.Column(String(24), nullable=False)
+    storage_bytes = db.Column(Integer)
+    database_connected = db.Column(Boolean, nullable=False)
+
+    __table_args__ = (
+        Index("ix_telemetry_heartbeats_institution", "institution_id"),
+    )
+
+
 class BackupRecord(db.Model):
     __tablename__ = "backup_records"
 
