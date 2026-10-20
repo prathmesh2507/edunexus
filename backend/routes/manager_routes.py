@@ -12,7 +12,9 @@ from models.relational import (
     User,
 )
 from middleware.auth_middleware import role_required
-from datetime import datetime
+from datetime import datetime, date
+from decimal import Decimal, InvalidOperation
+from uuid import UUID
 import random, string, io, json, os
 import secrets
 from reportlab.lib.pagesizes import A4
@@ -430,6 +432,694 @@ def analytics():
             }
         ), 200
     return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
+
+
+def _fee_account_payload(assignment):
+    from models.relational import FeePayment, FeeStructure
+
+    organization_id = assignment.organization_id
+    structure = db.session.get(FeeStructure, assignment.fee_structure_id)
+    if not structure or structure.organization_id != organization_id:
+        return None
+    paid = sum(
+        (
+            payment.amount
+            for payment in FeePayment.query.filter_by(
+                organization_id=organization_id,
+                assignment_id=assignment.id,
+            ).all()
+        ),
+        Decimal("0"),
+    )
+    payable = max(
+        Decimal("0"),
+        Decimal(str(structure.amount)) - Decimal(str(assignment.concession_amount)),
+    )
+    outstanding = max(Decimal("0"), payable - paid)
+    if assignment.status == "waived":
+        outstanding = Decimal("0")
+    return {
+        "assignment_id": str(assignment.id),
+        "fee_name": structure.name,
+        "fee_amount": str(structure.amount),
+        "concession_amount": str(assignment.concession_amount),
+        "payable_amount": str(payable),
+        "paid_amount": str(paid),
+        "outstanding_amount": str(outstanding),
+        "due_on": structure.due_on.isoformat() if structure.due_on else None,
+        "status": (
+            "waived"
+            if assignment.status == "waived"
+            else "paid"
+            if outstanding == 0
+            else "partial"
+            if paid > 0
+            else "pending"
+        ),
+    }
+
+
+def _parse_finite_decimal(value, field_name):
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError(f"{field_name} must be a valid amount")
+    if not amount.is_finite():
+        raise ValueError(f"{field_name} must be a finite amount")
+    if amount.as_tuple().exponent < -2:
+        raise ValueError(f"{field_name} must have no more than two decimal places")
+    return amount
+
+
+@manager_bp.route("/finance/fee-structures", methods=["GET", "POST"])
+@jwt_required()
+@role_required("Manager")
+def fee_structures():
+    organization_id = getattr(g, "organization_id", None)
+    if not organization_id:
+        return jsonify({"error": "Manager account has no organization"}), 403
+    from models.relational import FeeStructure
+
+    if request.method == "GET":
+        items = FeeStructure.query.filter_by(
+            organization_id=organization_id,
+            is_active=True,
+        ).order_by(FeeStructure.name).all()
+        return jsonify(
+            {
+                "fee_structures": [
+                    {
+                        "id": str(item.id),
+                        "name": item.name,
+                        "amount": str(item.amount),
+                        "due_on": item.due_on.isoformat() if item.due_on else None,
+                        "academic_period_id": (
+                            str(item.academic_period_id)
+                            if item.academic_period_id
+                            else None
+                        ),
+                    }
+                    for item in items
+                ]
+            }
+        ), 200
+
+    data = request.get_json(silent=True) or {}
+    name = data.get("name")
+    try:
+        amount = _parse_finite_decimal(data.get("amount"), "Fee amount")
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 422
+    if not isinstance(name, str) or not name.strip():
+        return jsonify({"error": "Fee name is required"}), 422
+    if amount < 0:
+        return jsonify({"error": "Fee amount cannot be negative"}), 422
+    due_on = None
+    if data.get("due_on"):
+        try:
+            due_on = date.fromisoformat(str(data["due_on"]))
+        except ValueError:
+            return jsonify({"error": "due_on must use YYYY-MM-DD"}), 422
+    academic_period_id = None
+    if data.get("academic_period_id"):
+        try:
+            academic_period_id = UUID(str(data["academic_period_id"]))
+        except (ValueError, TypeError):
+            return jsonify({"error": "Invalid academic_period_id"}), 422
+    item = FeeStructure(
+        organization_id=organization_id,
+        academic_period_id=academic_period_id,
+        name=name.strip(),
+        amount=amount,
+        due_on=due_on,
+    )
+    db.session.add(item)
+    db.session.flush()
+    _audit_manager_action(
+        "finance.fee_structure_created",
+        "fee_structure",
+        item.id,
+        {"name": item.name, "amount": str(amount)},
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Fee structure creation failed")
+        return jsonify({"error": "Fee structure could not be created"}), 500
+    return jsonify(
+        {
+            "status": "ok",
+            "fee_structure": {
+                "id": str(item.id),
+                "name": item.name,
+                "amount": str(item.amount),
+                "due_on": item.due_on.isoformat() if item.due_on else None,
+            },
+        }
+    ), 201
+
+
+@manager_bp.route("/finance/assignments", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def assign_student_fee():
+    from models.relational import FeeStructure, StudentFeeAssignment
+
+    organization_id = getattr(g, "organization_id", None)
+    data = request.get_json(silent=True) or {}
+    student_id = data.get("student_id")
+    fee_structure_id = data.get("fee_structure_id")
+    if not student_id or not fee_structure_id:
+        return jsonify({"error": "student_id and fee_structure_id are required"}), 422
+    student = User.query.filter_by(
+        organization_id=organization_id,
+        public_id=str(student_id),
+        role="Student",
+    ).first()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    try:
+        structure_uuid = UUID(str(fee_structure_id))
+        concession = _parse_finite_decimal(
+            data.get("concession_amount", "0"),
+            "Concession amount",
+        )
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 422
+    if concession < 0:
+        return jsonify({"error": "Concession cannot be negative"}), 422
+    structure = db.session.get(FeeStructure, structure_uuid)
+    if not structure or structure.organization_id != organization_id or not structure.is_active:
+        return jsonify({"error": "Fee structure not found"}), 404
+    if concession > Decimal(str(structure.amount)):
+        return jsonify({"error": "Concession cannot exceed the fee amount"}), 422
+    existing = StudentFeeAssignment.query.filter_by(
+        organization_id=organization_id,
+        student_id=student.id,
+        fee_structure_id=structure.id,
+    ).first()
+    if existing:
+        return jsonify({"error": "Fee is already assigned to this student"}), 409
+    assignment = StudentFeeAssignment(
+        organization_id=organization_id,
+        student_id=student.id,
+        fee_structure_id=structure.id,
+        concession_amount=concession,
+        status="pending",
+    )
+    db.session.add(assignment)
+    db.session.flush()
+    _audit_manager_action(
+        "finance.fee_assigned",
+        "student_fee_assignment",
+        assignment.id,
+        {"student_id": str(student.id), "fee_structure_id": str(structure.id)},
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Fee assignment failed")
+        return jsonify({"error": "Fee could not be assigned"}), 500
+    return jsonify({"status": "ok", "assignment_id": str(assignment.id)}), 201
+
+
+@manager_bp.route("/finance/payments", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def record_fee_payment():
+    from models.relational import FeePayment, FeeStructure, StudentFeeAssignment
+
+    organization_id = getattr(g, "organization_id", None)
+    data = request.get_json(silent=True) or {}
+    try:
+        assignment_uuid = UUID(str(data.get("assignment_id")))
+        amount = _parse_finite_decimal(data.get("amount"), "Payment amount")
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 422
+    if amount <= 0:
+        return jsonify({"error": "Payment amount must be greater than zero"}), 422
+    assignment = db.session.scalars(
+        select(StudentFeeAssignment)
+        .where(
+            StudentFeeAssignment.id == assignment_uuid,
+            StudentFeeAssignment.organization_id == organization_id,
+        )
+        .with_for_update()
+    ).first()
+    if not assignment or assignment.organization_id != organization_id:
+        return jsonify({"error": "Fee assignment not found"}), 404
+
+    idempotency_key = data.get("idempotency_key")
+    if idempotency_key is not None:
+        if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            return jsonify({"error": "idempotency_key must be a non-empty string"}), 422
+        idempotency_key = idempotency_key.strip()
+        existing = FeePayment.query.filter_by(
+            organization_id=organization_id,
+            idempotency_key=idempotency_key,
+        ).first()
+        if existing:
+            return jsonify(
+                {
+                    "status": "ok",
+                    "duplicate": True,
+                    "payment_id": str(existing.id),
+                    "record_type": "manual",
+                    "gateway_confirmed": False,
+                }
+            ), 200
+
+    reference = (
+        str(data["reference"]).strip()
+        if isinstance(data.get("reference"), str) and data["reference"].strip()
+        else None
+    )
+    if reference:
+        existing_reference = FeePayment.query.filter_by(
+            organization_id=organization_id,
+            reference=reference,
+        ).first()
+        if existing_reference:
+            return jsonify(
+                {
+                    "error": "A payment with this reference already exists",
+                    "payment_id": str(existing_reference.id),
+                }
+            ), 409
+
+    structure = db.session.get(FeeStructure, assignment.fee_structure_id)
+    if not structure:
+        return jsonify({"error": "Fee structure not found"}), 404
+    paid = sum(
+        (
+            payment.amount
+            for payment in FeePayment.query.filter_by(
+                organization_id=organization_id,
+                assignment_id=assignment.id,
+            ).all()
+        ),
+        Decimal("0"),
+    )
+    payable = max(
+        Decimal("0"),
+        Decimal(str(structure.amount)) - Decimal(str(assignment.concession_amount)),
+    )
+    outstanding = max(Decimal("0"), payable - paid)
+    if amount > outstanding:
+        return jsonify(
+            {"error": "Payment exceeds outstanding balance", "outstanding": str(outstanding)}
+        ), 422
+    method = str(data.get("method", "")).strip().lower()
+    if method not in {"cash", "bank_transfer", "cheque", "manual_online"}:
+        return jsonify(
+            {"error": "method must be cash, bank_transfer, cheque, or manual_online"}
+        ), 422
+    payment = FeePayment(
+        organization_id=organization_id,
+        assignment_id=assignment.id,
+        student_id=assignment.student_id,
+        recorded_by_id=getattr(g, "user_id", None),
+        amount=amount,
+        method=method,
+        reference=reference,
+        idempotency_key=idempotency_key,
+    )
+    db.session.add(payment)
+    db.session.flush()
+    new_paid = paid + amount
+    assignment.status = "paid" if new_paid >= payable else "partial"
+    _audit_manager_action(
+        "finance.payment_recorded",
+        "fee_payment",
+        payment.id,
+        {
+            "assignment_id": str(assignment.id),
+            "amount": str(amount),
+            "method": method,
+            "gateway_confirmed": False,
+        },
+    )
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        if idempotency_key:
+            existing = FeePayment.query.filter_by(
+                organization_id=organization_id,
+                idempotency_key=idempotency_key,
+            ).first()
+            if existing:
+                return jsonify(
+                    {
+                        "status": "ok",
+                        "duplicate": True,
+                        "payment_id": str(existing.id),
+                        "record_type": "manual",
+                        "gateway_confirmed": False,
+                    }
+                ), 200
+        return jsonify({"error": "Duplicate payment reference"}), 409
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Fee payment recording failed")
+        return jsonify({"error": "Payment could not be recorded"}), 500
+    return jsonify(
+        {
+            "status": "ok",
+            "payment_id": str(payment.id),
+            "record_type": "manual" if method != "manual_online" else "manual_online",
+            "gateway_confirmed": False,
+        }
+    ), 201
+
+
+@manager_bp.route("/finance/overview", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def finance_overview():
+    from models.relational import FeePayment, FeeStructure, StudentFeeAssignment
+
+    organization_id = getattr(g, "organization_id", None)
+    assignments = StudentFeeAssignment.query.filter_by(
+        organization_id=organization_id
+    ).all()
+    accounts = []
+    for assignment in assignments:
+        student = db.session.get(User, assignment.student_id)
+        payload = _fee_account_payload(assignment)
+        if payload:
+            payload["student_id"] = student.public_id if student else str(assignment.student_id)
+            payload["student_name"] = student.full_name if student else "Unknown"
+            accounts.append(payload)
+    payments = FeePayment.query.filter_by(organization_id=organization_id).count()
+    return jsonify(
+        {
+            "status": "ok",
+            "fee_structures": FeeStructure.query.filter_by(
+                organization_id=organization_id,
+                is_active=True,
+            ).count(),
+            "assignments": len(accounts),
+            "payment_records": payments,
+            "accounts": accounts,
+        }
+    ), 200
+
+
+@manager_bp.route("/finance/payments/history", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def manager_payment_history():
+    from models.relational import FeePayment, FeeStructure, StudentFeeAssignment
+
+    organization_id = getattr(g, "organization_id", None)
+    payments = (
+        FeePayment.query.filter_by(organization_id=organization_id)
+        .order_by(FeePayment.received_at.desc())
+        .all()
+    )
+    result = []
+    for payment in payments:
+        student = db.session.get(User, payment.student_id)
+        assignment = db.session.get(StudentFeeAssignment, payment.assignment_id)
+        structure = (
+            db.session.get(FeeStructure, assignment.fee_structure_id)
+            if assignment
+            else None
+        )
+        result.append(
+            {
+                "payment_id": str(payment.id),
+                "student_id": student.public_id if student else str(payment.student_id),
+                "student_name": student.full_name if student else "Unknown",
+                "fee_name": structure.name if structure else None,
+                "amount": str(payment.amount),
+                "method": payment.method,
+                "reference": payment.reference,
+                "idempotency_key": payment.idempotency_key,
+                "received_at": payment.received_at.isoformat(),
+                "gateway_confirmed": False,
+                "record_type": "manual",
+            }
+        )
+    return jsonify({"status": "ok", "payments": result}), 200
+
+
+@manager_bp.route("/finance/payments/<payment_id>/receipt", methods=["GET"])
+@jwt_required()
+@role_required("Manager")
+def manager_payment_receipt(payment_id):
+    from models.relational import FeePayment, FeeStructure, StudentFeeAssignment
+
+    try:
+        payment_uuid = UUID(str(payment_id))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid payment_id"}), 422
+    payment = FeePayment.query.filter_by(
+        id=payment_uuid,
+        organization_id=getattr(g, "organization_id", None),
+    ).first()
+    if not payment:
+        return jsonify({"error": "Payment not found"}), 404
+    student = db.session.get(User, payment.student_id)
+    assignment = db.session.get(StudentFeeAssignment, payment.assignment_id)
+    structure = (
+        db.session.get(FeeStructure, assignment.fee_structure_id)
+        if assignment
+        else None
+    )
+    return jsonify(
+        {
+            "receipt": {
+                "payment_id": str(payment.id),
+                "student_id": student.public_id if student else str(payment.student_id),
+                "student_name": student.full_name if student else "Unknown",
+                "fee_name": structure.name if structure else None,
+                "amount": str(payment.amount),
+                "method": payment.method,
+                "reference": payment.reference,
+                "received_at": payment.received_at.isoformat(),
+                "record_type": "manual",
+                "gateway_confirmed": False,
+            }
+        }
+    ), 200
+
+
+@manager_bp.route("/finance/assignments/<assignment_id>/waive", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def waive_student_fee(assignment_id):
+    from models.relational import StudentFeeAssignment
+
+    try:
+        assignment_uuid = UUID(str(assignment_id))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid assignment_id"}), 422
+    organization_id = getattr(g, "organization_id", None)
+    assignment = db.session.scalars(
+        select(StudentFeeAssignment)
+        .where(
+            StudentFeeAssignment.id == assignment_uuid,
+            StudentFeeAssignment.organization_id == organization_id,
+        )
+        .with_for_update()
+    ).first()
+    if not assignment:
+        return jsonify({"error": "Fee assignment not found"}), 404
+    data = request.get_json(silent=True) or {}
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({"error": "A waiver reason is required"}), 422
+    assignment.status = "waived"
+    _audit_manager_action(
+        "finance.fee_waived",
+        "student_fee_assignment",
+        assignment.id,
+        {"reason": reason.strip()},
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Fee waiver failed")
+        return jsonify({"error": "Fee waiver could not be recorded"}), 500
+    return jsonify({"status": "ok", "assignment_id": str(assignment.id), "waived": True}), 200
+
+
+@manager_bp.route("/finance/concessions", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def record_scholarship_concession():
+    from models.relational import (
+        FeeStructure,
+        ScholarshipConcession,
+        StudentFeeAssignment,
+    )
+
+    organization_id = getattr(g, "organization_id", None)
+    data = request.get_json(silent=True) or {}
+    try:
+        assignment_uuid = UUID(str(data.get("assignment_id")))
+        amount = _parse_finite_decimal(data.get("amount"), "Concession amount")
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 422
+    if amount < 0:
+        return jsonify({"error": "Concession amount cannot be negative"}), 422
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not reason.strip():
+        return jsonify({"error": "Concession reason is required"}), 422
+    assignment = db.session.scalars(
+        select(StudentFeeAssignment)
+        .where(
+            StudentFeeAssignment.id == assignment_uuid,
+            StudentFeeAssignment.organization_id == organization_id,
+        )
+        .with_for_update()
+    ).first()
+    if not assignment:
+        return jsonify({"error": "Fee assignment not found"}), 404
+    structure = db.session.get(FeeStructure, assignment.fee_structure_id)
+    if not structure or structure.organization_id != organization_id:
+        return jsonify({"error": "Fee structure not found"}), 404
+    if amount > Decimal(str(structure.amount)):
+        return jsonify({"error": "Concession cannot exceed the fee amount"}), 422
+
+    active_total = sum(
+        (
+            record.amount
+            for record in ScholarshipConcession.query.filter_by(
+                organization_id=organization_id,
+                assignment_id=assignment.id,
+                is_active=True,
+            ).all()
+        ),
+        Decimal("0"),
+    )
+    if active_total + amount > Decimal(str(structure.amount)):
+        return jsonify({"error": "Total concessions cannot exceed the fee amount"}), 422
+    record = ScholarshipConcession(
+        organization_id=organization_id,
+        assignment_id=assignment.id,
+        student_id=assignment.student_id,
+        amount=amount,
+        reason=reason.strip(),
+        approved_by_id=getattr(g, "user_id", None),
+    )
+    db.session.add(record)
+    db.session.flush()
+    assignment.concession_amount = active_total + amount
+    _audit_manager_action(
+        "finance.concession_recorded",
+        "scholarship_concession",
+        record.id,
+        {
+            "assignment_id": str(assignment.id),
+            "amount": str(amount),
+            "reason": reason.strip(),
+        },
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Scholarship concession creation failed")
+        return jsonify({"error": "Concession could not be recorded"}), 500
+    return jsonify(
+        {
+            "status": "ok",
+            "concession_id": str(record.id),
+            "concession_amount": str(assignment.concession_amount),
+        }
+    ), 201
+
+
+@manager_bp.route("/finance/installments", methods=["POST"])
+@jwt_required()
+@role_required("Manager")
+def create_fee_installment():
+    from models.relational import FeeInstallment, FeeStructure, StudentFeeAssignment
+
+    organization_id = getattr(g, "organization_id", None)
+    data = request.get_json(silent=True) or {}
+    try:
+        assignment_uuid = UUID(str(data.get("assignment_id")))
+        amount = _parse_finite_decimal(data.get("amount"), "Installment amount")
+    except (ValueError, TypeError) as exc:
+        return jsonify({"error": str(exc)}), 422
+    if amount <= 0:
+        return jsonify({"error": "Installment amount must be greater than zero"}), 422
+    name = data.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return jsonify({"error": "Installment name is required"}), 422
+    assignment = db.session.scalars(
+        select(StudentFeeAssignment)
+        .where(
+            StudentFeeAssignment.id == assignment_uuid,
+            StudentFeeAssignment.organization_id == organization_id,
+        )
+        .with_for_update()
+    ).first()
+    if not assignment:
+        return jsonify({"error": "Fee assignment not found"}), 404
+    structure = db.session.get(FeeStructure, assignment.fee_structure_id)
+    payable = max(
+        Decimal("0"),
+        Decimal(str(structure.amount)) - Decimal(str(assignment.concession_amount)),
+    )
+    existing = sum(
+        (
+            item.amount
+            for item in FeeInstallment.query.filter_by(
+                organization_id=organization_id,
+                assignment_id=assignment.id,
+            ).all()
+        ),
+        Decimal("0"),
+    )
+    if existing + amount > payable:
+        return jsonify(
+            {"error": "Installments cannot exceed the payable balance"}
+        ), 422
+    due_on = None
+    if data.get("due_on"):
+        try:
+            due_on = date.fromisoformat(str(data["due_on"]))
+        except ValueError:
+            return jsonify({"error": "due_on must use YYYY-MM-DD"}), 422
+    installment = FeeInstallment(
+        organization_id=organization_id,
+        assignment_id=assignment.id,
+        name=name.strip(),
+        amount=amount,
+        due_on=due_on,
+    )
+    db.session.add(installment)
+    db.session.flush()
+    _audit_manager_action(
+        "finance.installment_created",
+        "fee_installment",
+        installment.id,
+        {
+            "assignment_id": str(assignment.id),
+            "amount": str(amount),
+            "due_on": due_on.isoformat() if due_on else None,
+        },
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Fee installment creation failed")
+        return jsonify({"error": "Installment could not be created"}), 500
+    return jsonify(
+        {
+            "status": "ok",
+            "installment_id": str(installment.id),
+        }
+    ), 201
 
 
 # ------------------------------

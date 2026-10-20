@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Fees | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+  </head>
+  <body data-page-title="FEES" data-page-description="My fee account">
+    <main class="main-content">
+      <section class="section-block card">
+        <h1 class="section-title">Fee account</h1>
+        <p id="financeStatus" role="status"></p>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Fee</th><th>Payable</th><th>Paid</th><th>Outstanding</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody id="studentFinanceRows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section-block card">
+        <h2 class="section-title">Installments</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Name</th><th>Amount</th><th>Due</th><th>Status</th></tr></thead>
+            <tbody id="studentInstallmentRows"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="section-block card">
+        <h2 class="section-title">Payment history</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Payment</th><th>Amount</th><th>Method</th><th>Reference</th><th>Recorded</th><th>Receipt type</th></tr></thead>
+            <tbody id="studentPaymentRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>loadStudentLayout();</script>
+    <script src="/assets/js/student-js/finance.js"></script>
+  </body>
+</html>

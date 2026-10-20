@@ -7,10 +7,12 @@ import tempfile
 import tarfile
 import unittest
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 from io import BytesIO
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -53,9 +55,14 @@ if RUN_POSTGRES_TESTS:
         Course,
         DirectMessage,
         Enrollment,
+        FeePayment,
+        FeeStructure,
+        FeeInstallment,
+        ScholarshipConcession,
         Organization,
         OrganizationalUnit,
         PasswordResetToken,
+        StudentFeeAssignment,
         TeacherAssignment,
         User,
     )
@@ -68,6 +75,7 @@ if RUN_POSTGRES_TESTS:
     )
     from services.account_lifecycle import issue_activation_token
     from services.institutional_mfa import encrypt_secret, totp
+    from services.auth_service import issue_tokens
 
 
 @unittest.skipUnless(
@@ -1915,6 +1923,282 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
         client.post("/auth/logout", headers=manager_headers)
         client.post("/auth/logout", headers=admin_headers)
 
+    def test_finance_postgres_workflows_idempotency_and_concurrency(self):
+        marker = uuid4().hex
+        organization = Organization(
+            name=f"Finance PostgreSQL Institute {marker[:8]}",
+            slug=f"finance-pg-{marker}",
+            institution_type="college",
+            status="active",
+        )
+        db.session.add(organization)
+        db.session.flush()
+        password_hash = bcrypt.generate_password_hash("Finance-PostgreSQL-Password")
+        if isinstance(password_hash, bytes):
+            password_hash = password_hash.decode("utf-8")
+        manager = User(
+            organization_id=organization.id,
+            public_id=f"MGR-FIN-{marker}",
+            email=f"manager-fin-{marker}@example.invalid",
+            password_hash=password_hash,
+            full_name="PostgreSQL Finance Manager",
+            role="Manager",
+            is_active=True,
+        )
+        student = User(
+            organization_id=organization.id,
+            public_id=f"STU-FIN-{marker}",
+            email=f"student-fin-{marker}@example.invalid",
+            password_hash=password_hash,
+            full_name="PostgreSQL Finance Student",
+            role="Student",
+            is_active=True,
+        )
+        db.session.add_all([manager, student])
+        db.session.commit()
+
+        manager_access, _ = issue_tokens(manager)
+        student_access, _ = issue_tokens(student)
+        db.session.commit()
+        manager_headers = {"Authorization": f"Bearer {manager_access}"}
+        student_headers = {"Authorization": f"Bearer {student_access}"}
+        client = self.app.test_client()
+
+        denied = client.get(
+            "/manager/finance/overview",
+            headers=student_headers,
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        structure = client.post(
+            "/manager/finance/fee-structures",
+            headers=manager_headers,
+            json={"name": "Tuition", "amount": "1000.00", "due_on": "2026-12-31"},
+        )
+        self.assertEqual(structure.status_code, 201, structure.get_json())
+        fee_id = structure.get_json()["fee_structure"]["id"]
+
+        assignment = client.post(
+            "/manager/finance/assignments",
+            headers=manager_headers,
+            json={
+                "student_id": student.public_id,
+                "fee_structure_id": fee_id,
+                "concession_amount": "0",
+            },
+        )
+        self.assertEqual(assignment.status_code, 201, assignment.get_json())
+        assignment_id = assignment.get_json()["assignment_id"]
+
+        concession = client.post(
+            "/manager/finance/concessions",
+            headers=manager_headers,
+            json={
+                "assignment_id": assignment_id,
+                "amount": "100.00",
+                "reason": "PostgreSQL scholarship test",
+            },
+        )
+        self.assertEqual(concession.status_code, 201, concession.get_json())
+
+        installment = client.post(
+            "/manager/finance/installments",
+            headers=manager_headers,
+            json={
+                "assignment_id": assignment_id,
+                "name": "First installment",
+                "amount": "300.00",
+                "due_on": "2026-12-31",
+            },
+        )
+        self.assertEqual(installment.status_code, 201, installment.get_json())
+
+        def concurrent_payment(amount, reference, idempotency_key):
+            request_client = self.app.test_client()
+            return request_client.post(
+                "/manager/finance/payments",
+                headers=manager_headers,
+                json={
+                    "assignment_id": assignment_id,
+                    "amount": amount,
+                    "method": "cash",
+                    "reference": reference,
+                    "idempotency_key": idempotency_key,
+                },
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(
+                    concurrent_payment,
+                    "500.00",
+                    f"CONC-{marker}-A",
+                    f"IDEM-CONCURRENT-{marker}",
+                ),
+                executor.submit(
+                    concurrent_payment,
+                    "500.00",
+                    f"CONC-{marker}-B",
+                    f"IDEM-CONCURRENT-{marker}",
+                ),
+            ]
+            responses = [future.result() for future in futures]
+        statuses = sorted(response.status_code for response in responses)
+        self.assertIn(201, statuses)
+        self.assertIn(200, statuses)
+        duplicate_responses = [
+            response for response in responses
+            if response.status_code == 200
+        ]
+        self.assertTrue(duplicate_responses[0].get_json()["duplicate"])
+
+        overpayment = client.post(
+            "/manager/finance/payments",
+            headers=manager_headers,
+            json={
+                "assignment_id": assignment_id,
+                "amount": "999999.00",
+                "method": "cash",
+                "reference": f"CONC-{marker}-OVER",
+            },
+        )
+        self.assertEqual(overpayment.status_code, 422)
+
+        invalid_values = ("NaN", "Infinity", "-1.00", "1.001")
+        for invalid in invalid_values:
+            invalid_payment = client.post(
+                "/manager/finance/payments",
+                headers=manager_headers,
+                json={
+                    "assignment_id": assignment_id,
+                    "amount": invalid,
+                    "method": "cash",
+                    "reference": f"CONC-{marker}-{invalid}",
+                },
+            )
+            self.assertEqual(invalid_payment.status_code, 422)
+
+        history = client.get(
+            "/manager/finance/payments/history",
+            headers=manager_headers,
+        )
+        self.assertEqual(history.status_code, 200)
+        self.assertGreaterEqual(len(history.get_json()["payments"]), 1)
+
+        manager_receipt = client.get(
+            f"/manager/finance/payments/{FeePayment.query.filter_by(organization_id=organization.id).first().id}/receipt",
+            headers=manager_headers,
+        )
+        self.assertEqual(manager_receipt.status_code, 200)
+        self.assertFalse(manager_receipt.get_json()["receipt"]["gateway_confirmed"])
+
+        student_history = client.get(
+            "/student/finance/payments",
+            headers=student_headers,
+        )
+        self.assertEqual(student_history.status_code, 200)
+        payment_id = student_history.get_json()["payments"][0]["payment_id"]
+        student_receipt = client.get(
+            f"/student/finance/payments/{payment_id}/receipt",
+            headers=student_headers,
+        )
+        self.assertEqual(student_receipt.status_code, 200)
+        self.assertFalse(student_receipt.get_json()["receipt"]["gateway_confirmed"])
+
+        installments = client.get(
+            "/student/finance/installments",
+            headers=student_headers,
+        )
+        self.assertEqual(installments.status_code, 200)
+        self.assertEqual(len(installments.get_json()["installments"]), 1)
+
+        waived = client.post(
+            f"/manager/finance/assignments/{assignment_id}/waive",
+            headers=manager_headers,
+            json={"reason": "PostgreSQL waiver test"},
+        )
+        self.assertEqual(waived.status_code, 200)
+
+        account = client.get(
+            "/student/finance/account",
+            headers=student_headers,
+        )
+        self.assertEqual(account.status_code, 200)
+        row = account.get_json()["accounts"][0]
+        self.assertLessEqual(
+            Decimal(row["paid_amount"]),
+            Decimal(row["payable_amount"]),
+        )
+
+        organization_id = organization.id
+        db.session.remove()
+        restarted = create_app(
+            {
+                "TESTING": True,
+                "DATABASE_BACKEND": "postgres",
+                "SQLALCHEMY_DATABASE_URI": POSTGRES_TEST_URL,
+                "INSTITUTION_MFA_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+            }
+        )
+        restarted_context = restarted.app_context()
+        restarted_context.push()
+        persisted = FeePayment.query.filter_by(organization_id=organization_id).count()
+        persisted_assignment = StudentFeeAssignment.query.filter_by(
+            organization_id=organization_id,
+            id=UUID(str(assignment_id)),
+        ).first()
+        self.assertGreaterEqual(persisted, 1)
+        self.assertIsNotNone(persisted_assignment)
+        restarted_context.pop()
+
+        db.session.execute(
+            text("DELETE FROM fee_payments WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM scholarship_concessions WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM fee_installments WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM student_fee_assignments WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM fee_structures WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM audit_events WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text(
+                "DELETE FROM refresh_tokens WHERE user_id IN "
+                "(SELECT id FROM users WHERE organization_id = :organization_id)"
+            ),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text(
+                "DELETE FROM sessions WHERE user_id IN "
+                "(SELECT id FROM users WHERE organization_id = :organization_id)"
+            ),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM users WHERE organization_id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.execute(
+            text("DELETE FROM organizations WHERE id = :organization_id"),
+            {"organization_id": organization_id},
+        )
+        db.session.commit()
+
     def test_postgres_backup_is_created_and_validated(self):
         with tempfile.TemporaryDirectory(prefix="edunexus-pg-backup-") as directory:
             self.app.config["POSTGRES_BACKUP_DIRECTORY"] = directory
@@ -2041,7 +2325,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                         revision = connection.execute(
                             text("SELECT version_num FROM alembic_version")
                         ).scalar_one()
-                        self.assertEqual(revision, "4b1f8d2a6c90")
+                        self.assertEqual(revision, "5d8a2c7e4f10")
                         role_count = connection.execute(
                             text("SELECT count(*) FROM roles")
                         ).scalar_one()

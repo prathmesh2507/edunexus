@@ -30,16 +30,20 @@ from models.relational import (
     Course,
     DirectMessage,
     Enrollment,
+    FeePayment,
+    FeeStructure,
     Mark,
     OrganizationalUnit,
     Permission,
     Role,
+    StudentFeeAssignment,
     SubscriptionPlan,
     TeacherAssignment,
     User,
     Organization,
     ManagerInvitationAcceptance,
 )
+from services.auth_service import issue_tokens
 from services.postgres_backup import (
     _tool,
     create_postgres_backup,
@@ -2158,6 +2162,102 @@ class RelationalAuthTests(unittest.TestCase):
             headers=headers,
         )
         self.assertEqual(deleted.status_code, 200, deleted.get_json())
+
+    def test_manual_finance_fee_assignment_payment_and_student_account(self):
+        organization = Organization(
+            name="Finance College",
+            slug="finance-college",
+            institution_type="college",
+            status="active",
+        )
+        db.session.add(organization)
+        db.session.flush()
+
+        password_hash = bcrypt.generate_password_hash("finance-test-password")
+        if isinstance(password_hash, bytes):
+            password_hash = password_hash.decode("utf-8")
+        manager = User(
+            organization_id=organization.id,
+            public_id="MGR-FINANCE",
+            full_name="Finance Manager",
+            email="finance-manager@example.test",
+            password_hash=password_hash,
+            role="Manager",
+            is_active=True,
+        )
+        student = User(
+            organization_id=organization.id,
+            public_id="STU-FINANCE",
+            full_name="Finance Student",
+            email="finance-student@example.test",
+            password_hash=password_hash,
+            role="Student",
+            is_active=True,
+        )
+        db.session.add_all([manager, student])
+        db.session.commit()
+
+        manager_access, _ = issue_tokens(manager)
+        student_access, _ = issue_tokens(student)
+        db.session.commit()
+        manager_headers = {"Authorization": f"Bearer {manager_access}"}
+        student_headers = {"Authorization": f"Bearer {student_access}"}
+
+        structure = self.client.post(
+            "/manager/finance/fee-structures",
+            headers=manager_headers,
+            json={"name": "Tuition", "amount": "1000.00", "due_on": "2026-12-31"},
+        )
+        self.assertEqual(structure.status_code, 201, structure.get_json())
+        fee_id = structure.get_json()["fee_structure"]["id"]
+
+        assignment = self.client.post(
+            "/manager/finance/assignments",
+            headers=manager_headers,
+            json={
+                "student_id": "STU-FINANCE",
+                "fee_structure_id": fee_id,
+                "concession_amount": "100.00",
+            },
+        )
+        self.assertEqual(assignment.status_code, 201, assignment.get_json())
+        assignment_id = assignment.get_json()["assignment_id"]
+
+        payment = self.client.post(
+            "/manager/finance/payments",
+            headers=manager_headers,
+            json={
+                "assignment_id": assignment_id,
+                "amount": "400.00",
+                "method": "cash",
+                "reference": "RCPT-001",
+            },
+        )
+        self.assertEqual(payment.status_code, 201, payment.get_json())
+        self.assertFalse(payment.get_json()["gateway_confirmed"])
+
+        final_payment = self.client.post(
+            "/manager/finance/payments",
+            headers=manager_headers,
+            json={
+                "assignment_id": assignment_id,
+                "amount": "500.00",
+                "method": "manual_online",
+            },
+        )
+        self.assertEqual(final_payment.status_code, 201, final_payment.get_json())
+        self.assertFalse(final_payment.get_json()["gateway_confirmed"])
+
+        account = self.client.get(
+            "/student/finance/account",
+            headers=student_headers,
+        )
+        self.assertEqual(account.status_code, 200, account.get_json())
+        account_row = account.get_json()["accounts"][0]
+        self.assertEqual(account_row["payable_amount"], "900.00")
+        self.assertEqual(account_row["paid_amount"], "900.00")
+        self.assertEqual(account_row["outstanding_amount"], "0")
+        self.assertEqual(account_row["status"], "paid")
 
 
 if __name__ == "__main__":

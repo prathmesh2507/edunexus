@@ -2,6 +2,7 @@ from flask import Blueprint, g, jsonify, request, send_file
 from flask import current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import datetime
+from decimal import Decimal
 from io import BytesIO
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -11,6 +12,192 @@ from middleware.auth_middleware import role_required
 from models.marks_model import calculate_grade
 
 student_bp = Blueprint("student_bp", __name__)
+
+
+@student_bp.route("/finance/account", methods=["GET"])
+@jwt_required()
+@role_required("Student")
+def student_finance_account():
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    from extensions import db
+    from models.relational import (
+        FeePayment,
+        FeeStructure,
+        StudentFeeAssignment,
+    )
+
+    assignments = StudentFeeAssignment.query.filter_by(
+        organization_id=student.organization_id,
+        student_id=student.id,
+    ).all()
+    accounts = []
+    for assignment in assignments:
+        structure = db.session.get(FeeStructure, assignment.fee_structure_id)
+        if not structure or structure.organization_id != student.organization_id:
+            continue
+        paid = sum(
+            (
+                payment.amount
+                for payment in FeePayment.query.filter_by(
+                    organization_id=student.organization_id,
+                    assignment_id=assignment.id,
+                ).all()
+            ),
+            Decimal("0"),
+        )
+        payable = max(
+            Decimal("0"),
+            Decimal(str(structure.amount))
+            - Decimal(str(assignment.concession_amount)),
+        )
+        outstanding = max(Decimal("0"), payable - paid)
+        accounts.append(
+            {
+                "assignment_id": str(assignment.id),
+                "fee_name": structure.name,
+                "fee_amount": str(structure.amount),
+                "concession_amount": str(assignment.concession_amount),
+                "payable_amount": str(payable),
+                "paid_amount": str(paid),
+                "outstanding_amount": str(outstanding),
+                "due_on": structure.due_on.isoformat() if structure.due_on else None,
+                "status": (
+                    "waived"
+                    if assignment.status == "waived"
+                    else "paid"
+                    if outstanding == 0
+                    else "partial"
+                    if paid > 0
+                    else "pending"
+                ),
+            }
+        )
+    return jsonify({"status": "ok", "accounts": accounts}), 200
+
+
+@student_bp.route("/finance/payments", methods=["GET"])
+@jwt_required()
+@role_required("Student")
+def student_finance_payments():
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    from models.relational import FeePayment
+
+    payments = (
+        FeePayment.query.filter_by(
+            organization_id=student.organization_id,
+            student_id=student.id,
+        )
+        .order_by(FeePayment.received_at.desc())
+        .all()
+    )
+    return jsonify(
+        {
+            "status": "ok",
+            "payments": [
+                {
+                    "payment_id": str(payment.id),
+                    "amount": str(payment.amount),
+                    "method": payment.method,
+                    "reference": payment.reference,
+                    "received_at": payment.received_at.isoformat(),
+                    "gateway_confirmed": False,
+                    "record_type": "manual",
+                }
+                for payment in payments
+            ],
+        }
+    ), 200
+
+
+@student_bp.route("/finance/payments/<payment_id>/receipt", methods=["GET"])
+@jwt_required()
+@role_required("Student")
+def student_finance_receipt(payment_id):
+    from uuid import UUID
+    from extensions import db
+    from models.relational import FeePayment, FeeStructure, StudentFeeAssignment
+
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    try:
+        payment_uuid = UUID(str(payment_id))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid payment_id"}), 422
+    payment = FeePayment.query.filter_by(
+        id=payment_uuid,
+        organization_id=student.organization_id,
+        student_id=student.id,
+    ).first()
+    if not payment:
+        return jsonify({"error": "Payment not found"}), 404
+    assignment = db.session.get(StudentFeeAssignment, payment.assignment_id)
+    structure = (
+        db.session.get(FeeStructure, assignment.fee_structure_id)
+        if assignment
+        else None
+    )
+    return jsonify(
+        {
+            "receipt": {
+                "payment_id": str(payment.id),
+                "student_id": student.public_id or str(student.id),
+                "student_name": student.full_name,
+                "fee_name": structure.name if structure else None,
+                "amount": str(payment.amount),
+                "method": payment.method,
+                "reference": payment.reference,
+                "received_at": payment.received_at.isoformat(),
+                "record_type": "manual",
+                "gateway_confirmed": False,
+            }
+        }
+    ), 200
+
+
+@student_bp.route("/finance/installments", methods=["GET"])
+@jwt_required()
+@role_required("Student")
+def student_finance_installments():
+    from models.relational import FeeInstallment, StudentFeeAssignment
+
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    assignments = StudentFeeAssignment.query.filter_by(
+        organization_id=student.organization_id,
+        student_id=student.id,
+    ).all()
+    assignment_ids = [assignment.id for assignment in assignments]
+    if not assignment_ids:
+        return jsonify({"status": "ok", "installments": []}), 200
+    installments = (
+        FeeInstallment.query.filter(
+            FeeInstallment.organization_id == student.organization_id,
+            FeeInstallment.assignment_id.in_(assignment_ids),
+        )
+        .order_by(FeeInstallment.due_on)
+        .all()
+    )
+    return jsonify(
+        {
+            "status": "ok",
+            "installments": [
+                {
+                    "installment_id": str(item.id),
+                    "name": item.name,
+                    "amount": str(item.amount),
+                    "due_on": item.due_on.isoformat() if item.due_on else None,
+                    "status": item.status,
+                }
+                for item in installments
+            ],
+        }
+    ), 200
 
 
 def _relational_student():

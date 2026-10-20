@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Finance | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="../assets/css/manager css/theme.css" />
+    <link rel="stylesheet" href="../assets/css/manager css/manager.css" />
+  </head>
+  <body data-page-title="FINANCE" data-page-description="Fees, concessions and payments">
+    <main class="main-content">
+      <section class="section-block card">
+        <h1 class="section-title">Fee structures</h1>
+        <form id="feeStructureForm">
+          <input id="feeName" name="name" maxlength="160" required placeholder="Fee name" />
+          <input id="feeAmount" name="amount" type="number" min="0" step="0.01" required placeholder="Amount" />
+          <input id="feeDueOn" name="due_on" type="date" />
+          <button type="submit">Create fee</button>
+        </form>
+        <p id="feeStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Assign fee</h2>
+        <form id="feeAssignmentForm">
+          <input id="studentId" required placeholder="Student public ID" />
+          <select id="feeStructureSelect" required><option value="">Select fee</option></select>
+          <input id="concessionAmount" type="number" min="0" step="0.01" value="0" />
+          <button type="submit">Assign</button>
+        </form>
+        <p id="assignmentStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Record payment</h2>
+        <form id="feePaymentForm">
+          <input id="assignmentId" required placeholder="Fee assignment ID" />
+          <input id="paymentAmount" type="number" min="0.01" step="0.01" required placeholder="Amount" />
+          <select id="paymentMethod">
+            <option value="cash">Cash</option>
+            <option value="bank_transfer">Bank transfer</option>
+            <option value="cheque">Cheque</option>
+            <option value="manual_online">Manual online record</option>
+          </select>
+          <input id="paymentReference" maxlength="160" placeholder="Receipt or reference" />
+          <button type="submit">Record payment</button>
+        </form>
+        <p id="paymentStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Scholarship / concession</h2>
+        <form id="concessionForm">
+          <input id="concessionAssignmentId" required placeholder="Fee assignment ID" />
+          <input id="concessionRecordAmount" type="number" min="0" step="0.01" required placeholder="Concession amount" />
+          <input id="concessionReason" required maxlength="500" placeholder="Reason" />
+          <button type="submit">Record concession</button>
+        </form>
+        <p id="concessionStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Installments</h2>
+        <form id="installmentForm">
+          <input id="installmentAssignmentId" required placeholder="Fee assignment ID" />
+          <input id="installmentName" required maxlength="160" placeholder="Installment name" />
+          <input id="installmentAmount" type="number" min="0.01" step="0.01" required placeholder="Amount" />
+          <input id="installmentDueOn" type="date" />
+          <button type="submit">Create installment</button>
+        </form>
+        <p id="installmentStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Waive fee</h2>
+        <form id="waiverForm">
+          <input id="waiverAssignmentId" required placeholder="Fee assignment ID" />
+          <input id="waiverReason" required maxlength="500" placeholder="Reason" />
+          <button type="submit">Waive assignment</button>
+        </form>
+        <p id="waiverStatus" role="status"></p>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Account balances</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Student</th><th>Fee</th><th>Payable</th><th>Paid</th><th>Outstanding</th><th>Status</th></tr></thead>
+            <tbody id="financeAccounts"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="section-block card">
+        <h2 class="section-title">Payment history</h2>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Payment</th><th>Student</th><th>Fee</th><th>Amount</th><th>Method</th><th>Reference</th><th>Recorded</th></tr></thead>
+            <tbody id="financePaymentHistory"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script src="../assets/js/login-js/auth.js"></script>
+    <script src="../assets/js/manager-js/global.js"></script>
+    <script>loadManagerLayout();</script>
+    <script src="../assets/js/manager-js/finance.js"></script>
+  </body>
+</html>

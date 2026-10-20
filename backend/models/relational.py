@@ -651,6 +651,201 @@ class LibraryFine(TimestampMixin, db.Model):
     )
 
 
+class FeeStructure(TimestampMixin, db.Model):
+    __tablename__ = "fee_structures"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(
+        Uuid(as_uuid=True),
+        ForeignKey("organizations.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    academic_period_id = db.Column(Uuid(as_uuid=True))
+    name = db.Column(String(160), nullable=False)
+    amount = db.Column(Numeric(12, 2), nullable=False)
+    due_on = db.Column(Date)
+    is_active = db.Column(Boolean, nullable=False, default=True)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_fee_structures_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "academic_period_id"],
+            ["academic_periods.organization_id", "academic_periods.id"],
+            ondelete="RESTRICT",
+            name="fk_fee_structures_org_period",
+        ),
+        CheckConstraint("amount >= 0", name="ck_fee_structures_amount"),
+        Index("ix_fee_structures_org_active", "organization_id", "is_active"),
+    )
+
+
+class StudentFeeAssignment(TimestampMixin, db.Model):
+    __tablename__ = "student_fee_assignments"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    student_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    fee_structure_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    concession_amount = db.Column(Numeric(12, 2), nullable=False, default=0)
+    status = db.Column(String(24), nullable=False, default="pending")
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_student_fee_assignments_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "student_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="CASCADE",
+            name="fk_student_fees_org_student",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "fee_structure_id"],
+            ["fee_structures.organization_id", "fee_structures.id"],
+            ondelete="RESTRICT",
+            name="fk_student_fees_org_structure",
+        ),
+        UniqueConstraint(
+            "organization_id",
+            "student_id",
+            "fee_structure_id",
+            name="uq_student_fee_assignment",
+        ),
+        CheckConstraint("concession_amount >= 0", name="ck_student_fee_concession"),
+        CheckConstraint(
+            "status IN ('pending', 'partial', 'paid', 'waived')",
+            name="ck_student_fee_status",
+        ),
+        Index(
+            "ix_student_fees_org_student_status",
+            "organization_id",
+            "student_id",
+            "status",
+        ),
+    )
+
+
+class FeePayment(TimestampMixin, db.Model):
+    __tablename__ = "fee_payments"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    assignment_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    student_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    recorded_by_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    amount = db.Column(Numeric(12, 2), nullable=False)
+    method = db.Column(String(40), nullable=False)
+    reference = db.Column(String(160))
+    idempotency_key = db.Column(String(160))
+    received_at = db.Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "assignment_id"],
+            ["student_fee_assignments.organization_id", "student_fee_assignments.id"],
+            ondelete="RESTRICT",
+            name="fk_fee_payments_org_assignment",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "student_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_fee_payments_org_student",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "recorded_by_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_fee_payments_org_recorder",
+        ),
+        CheckConstraint("amount > 0", name="ck_fee_payments_amount"),
+        CheckConstraint(
+            "method IN ('cash', 'bank_transfer', 'cheque', 'manual_online')",
+            name="ck_fee_payments_method",
+        ),
+        Index("ix_fee_payments_org_student", "organization_id", "student_id"),
+        Index(
+            "uq_fee_payments_org_reference",
+            "organization_id",
+            "reference",
+            unique=True,
+            postgresql_where=text("reference IS NOT NULL"),
+            sqlite_where=text("reference IS NOT NULL"),
+        ),
+        Index(
+            "uq_fee_payments_org_idempotency",
+            "organization_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
+
+
+class FeeInstallment(TimestampMixin, db.Model):
+    __tablename__ = "fee_installments"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    assignment_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    name = db.Column(String(160), nullable=False)
+    amount = db.Column(Numeric(12, 2), nullable=False)
+    due_on = db.Column(Date)
+    status = db.Column(String(24), nullable=False, default="pending")
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_fee_installments_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "assignment_id"],
+            ["student_fee_assignments.organization_id", "student_fee_assignments.id"],
+            ondelete="CASCADE",
+            name="fk_fee_installments_org_assignment",
+        ),
+        CheckConstraint("amount > 0", name="ck_fee_installments_amount"),
+        CheckConstraint(
+            "status IN ('pending', 'partial', 'paid', 'waived')",
+            name="ck_fee_installments_status",
+        ),
+        Index("ix_fee_installments_org_assignment", "organization_id", "assignment_id"),
+    )
+
+
+class ScholarshipConcession(TimestampMixin, db.Model):
+    __tablename__ = "scholarship_concessions"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    assignment_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    student_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    amount = db.Column(Numeric(12, 2), nullable=False)
+    reason = db.Column(String(500), nullable=False)
+    is_active = db.Column(Boolean, nullable=False, default=True)
+    approved_by_id = db.Column(Uuid(as_uuid=True), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_scholarship_concessions_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "assignment_id"],
+            ["student_fee_assignments.organization_id", "student_fee_assignments.id"],
+            ondelete="CASCADE",
+            name="fk_scholarship_concessions_org_assignment",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "student_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="CASCADE",
+            name="fk_scholarship_concessions_org_student",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "approved_by_id"],
+            ["users.organization_id", "users.id"],
+            ondelete="RESTRICT",
+            name="fk_scholarship_concessions_org_approver",
+        ),
+        CheckConstraint("amount >= 0", name="ck_scholarship_concessions_amount"),
+        Index("ix_scholarship_concessions_org_assignment", "organization_id", "assignment_id"),
+    )
+
+
 class Notification(TimestampMixin, db.Model):
     __tablename__ = "notifications"
 

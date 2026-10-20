@@ -23,8 +23,8 @@ COPY backend/ /app/backend/
 COPY frontend/ /app/frontend/
 
 RUN addgroup --system edunexus && adduser --system --ingroup edunexus edunexus \
-    && mkdir -p /data/uploads /data/backups /app/backend/instance \
-    && chown -R edunexus:edunexus /data /app/backend/instance
+    && mkdir -p /data/uploads /data/backups /app/backend/instance /app/backend/uploads \
+    && chown -R edunexus:edunexus /data /app/backend/instance /app/backend/uploads
 
 USER edunexus
 EXPOSE 5000
