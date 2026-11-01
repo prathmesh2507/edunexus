@@ -12,5 +12,10 @@ jwt = JWTManager()
 mongo = PyMongo()
 db = SQLAlchemy()
 migrate = Migrate()
+<<<<<<< HEAD
+=======
+
+# REAL Flask-Bcrypt instance
+>>>>>>> d37af55a6e65b90a7120bd3bd0d783082491f8f2
 bcrypt = Bcrypt()
 limiter = Limiter(key_func=get_remote_address)
