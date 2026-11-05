@@ -3,61 +3,68 @@
    =========================== */
 
 :root {
-  /* 🌑 Dark theme (default) */
-  --bg: #0b0a08;
-  --bg-secondary: #11100d;
-  --text: #f6f1e5;
-  --text-muted: #a79a82;
+  /* Premium SaaS palette inspired by Magic Patterns */
+  --bg: #09111f;
+  --bg-secondary: #0f172a;
+  --text: #eff6ff;
+  --text-muted: #9aa7c2;
 
-  --gold: #d8b877;
-  --gold-soft: #e4c48e;
+  --primary: #4f46e5;
+  --primary-soft: #8b5cf6;
+  --accent: #14b8a6;
+  --accent-soft: #5eead4;
+  --gold: #a78bfa;
+  --gold-soft: #c4b5fd;
 
-  --border-subtle: #262019;
-  --border-strong: #3a3325;
+  --border-subtle: #1f2a3d;
+  --border-strong: #2d3d58;
 
-  --card-bg: #141310;
-  --card-border: #262019;
+  --card-bg: #101b2f;
+  --card-border: #23314e;
 
-  --sidebar-bg: #11100d;
-  --sidebar-hover: #1a1813;
-  --sidebar-width: 240px;      /* desktop expanded width */
+  --sidebar-bg: #0f172a;
+  --sidebar-hover: #172236;
+  --sidebar-width: 240px;
 
-  --danger: #f97373;
-  --success: #4ade80;
+  --danger: #fb7185;
+  --success: #34d399;
   --info: #38bdf8;
 
-  --shadow-soft: 0 18px 45px rgba(0, 0, 0, 0.7);
+  --shadow-soft: 0 18px 45px rgba(15, 23, 42, 0.45);
   --radius-lg: 22px;
 
   --transition-fast: 0.2s ease;
   --transition-slow: 0.3s ease;
 
-  --header-bg: linear-gradient(135deg, #151310, #191612);
-  --header-border: rgba(218, 193, 140, 0.55);
+  --header-bg: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(17, 24, 39, 0.92));
+  --header-border: rgba(139, 92, 246, 0.45);
 }
 
-/* ☀️ Light theme */
 :root.light {
-  --bg: #f8f3ea;
-  --bg-secondary: #fdfbf7;
-  --text: #2c2a25;
-  --text-muted: #8f8472;
+  --bg: #eef4ff;
+  --bg-secondary: #f8fbff;
+  --text: #172033;
+  --text-muted: #61708d;
 
-  --gold: #d3b068;
-  --gold-soft: #e4c991;
+  --primary: #4f46e5;
+  --primary-soft: #8b5cf6;
+  --accent: #14b8a6;
+  --accent-soft: #5eead4;
+  --gold: #7c3aed;
+  --gold-soft: #a78bfa;
 
-  --border-subtle: #e7ddcc;
-  --border-strong: #dacdb5;
+  --border-subtle: #dfe9f8;
+  --border-strong: #cfe0ff;
 
   --card-bg: #ffffff;
-  --card-border: #efe3d3;
+  --card-border: #e4ecff;
 
-  --sidebar-bg: #fdfbf7;
-  --sidebar-hover: #f3ece0;
+  --sidebar-bg: #f8fbff;
+  --sidebar-hover: #edf4ff;
 
-  --shadow-soft: 0 18px 45px rgba(15, 23, 42, 0.12);
-  --header-bg: #fdfbf7;
-  --header-border: rgba(209, 189, 145, 0.65);
+  --shadow-soft: 0 18px 45px rgba(99, 102, 241, 0.12);
+  --header-bg: rgba(248, 251, 255, 0.9);
+  --header-border: rgba(99, 102, 241, 0.23);
 }
 
 /* When sidebar collapsed (desktop) */
@@ -85,15 +92,20 @@ body {
 body {
   font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont,
     sans-serif;
-  background: radial-gradient(circle at top, #18140f 0, var(--bg) 45%, #050403 100%);
+  background:
+    radial-gradient(circle at top left, rgba(99, 102, 241, 0.22), transparent 28%),
+    radial-gradient(circle at top right, rgba(20, 184, 166, 0.18), transparent 36%),
+    linear-gradient(180deg, var(--bg) 0%, var(--bg-secondary) 100%);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   transition: background var(--transition-slow), color var(--transition-slow);
 }
 
-/* Light body */
 html.light body {
-  background: var(--bg);
+  background:
+    radial-gradient(circle at top left, rgba(79, 70, 229, 0.12), transparent 30%),
+    radial-gradient(circle at top right, rgba(20, 184, 166, 0.1), transparent 35%),
+    linear-gradient(180deg, var(--bg) 0%, #f4f7ff 100%);
 }
 
 /* ===========================
@@ -120,7 +132,7 @@ html.light body {
 }
 
 .gold-text {
-  background: linear-gradient(120deg, var(--gold), var(--gold-soft));
+  background: linear-gradient(120deg, var(--primary-soft), var(--accent));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -184,10 +196,10 @@ html.light body {
   width: 40px;
   height: 40px;
   border-radius: 999px;
-  border: 1px solid rgba(218, 193, 140, 0.45);
+  border: 1px solid rgba(139, 92, 246, 0.4);
   background: radial-gradient(circle at top,
-      rgba(240, 225, 190, 0.3),
-      rgba(24, 21, 17, 0.95));
+      rgba(99, 102, 241, 0.18),
+      rgba(15, 23, 42, 0.9));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -203,8 +215,8 @@ html.light body {
 
 #themeToggle:hover {
   transform: translateY(-1px) scale(1.02);
-  box-shadow: 0 0 18px rgba(232, 204, 150, 0.6);
-  border-color: var(--gold-soft);
+  box-shadow: 0 0 18px rgba(99, 102, 241, 0.35);
+  border-color: var(--primary-soft);
 }
 
 #themeToggle .icon {
@@ -249,13 +261,13 @@ html.light body {
   width: 32px;
   height: 32px;
   border-radius: 999px;
-  background: radial-gradient(circle at top, #f5d27f, #b27b42);
+  background: linear-gradient(135deg, var(--accent-soft), var(--primary-soft));
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 600;
   font-size: 0.95rem;
-  color: #0b0b0b;
+  color: white;
 }
 .profile-info {
   display: flex;
