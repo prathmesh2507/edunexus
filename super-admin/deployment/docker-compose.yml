@@ -1,0 +1,80 @@
+services:
+  platform-postgres:
+    image: postgres:16.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PLATFORM_POSTGRES_DB:-edunexus_platform}
+      POSTGRES_USER: ${PLATFORM_POSTGRES_USER:-edunexus_platform}
+      POSTGRES_PASSWORD: ${PLATFORM_POSTGRES_PASSWORD:?Set a unique platform database password}
+    volumes:
+      - platform-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PLATFORM_POSTGRES_USER:-edunexus_platform} -d ${PLATFORM_POSTGRES_DB:-edunexus_platform}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  platform-redis:
+    image: redis:7.4.2-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${PLATFORM_REDIS_PASSWORD:?Set a unique alphanumeric Redis password}
+    command: ["sh", "-c", "exec redis-server --save 60 1 --loglevel warning --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  control-plane:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ../.env
+    environment:
+      FLASK_ENV: production
+      SUPER_ADMIN_DATABASE_URL: postgresql+psycopg://${PLATFORM_POSTGRES_USER:-edunexus_platform}:${PLATFORM_POSTGRES_PASSWORD}@platform-postgres:5432/${PLATFORM_POSTGRES_DB:-edunexus_platform}
+      REDIS_URL: redis://:${PLATFORM_REDIS_PASSWORD}@platform-redis:6379/0
+      ARTIFACT_DIRECTORY: /data/artifacts
+      LICENSE_SIGNING_PRIVATE_KEY_FILE: /run/secrets/license-ed25519-private.pem
+      LICENSE_SIGNING_PUBLIC_KEY_FILE: /run/secrets/license-ed25519-public.pem
+      RELEASE_SIGNING_PRIVATE_KEY_FILE: /run/secrets/release-ed25519-private.pem
+      RELEASE_SIGNING_PUBLIC_KEY_FILE: /run/secrets/release-ed25519-public.pem
+      PORT: 5100
+    ports:
+      - "127.0.0.1:5100:5100"
+    depends_on:
+      platform-postgres:
+        condition: service_healthy
+      platform-redis:
+        condition: service_healthy
+    volumes:
+      - platform-artifacts:/data/artifacts
+      - type: bind
+        source: ${LICENSE_SIGNING_PRIVATE_KEY_FILE:?Set the host path for the license signing private key}
+        target: /run/secrets/license-ed25519-private.pem
+        read_only: true
+      - type: bind
+        source: ${LICENSE_SIGNING_PUBLIC_KEY_FILE:?Set the host path for the license signing public key}
+        target: /run/secrets/license-ed25519-public.pem
+        read_only: true
+      - type: bind
+        source: ${RELEASE_SIGNING_PRIVATE_KEY_FILE:?Set the host path for the release signing private key}
+        target: /run/secrets/release-ed25519-private.pem
+        read_only: true
+      - type: bind
+        source: ${RELEASE_SIGNING_PUBLIC_KEY_FILE:?Set the host path for the release signing public key}
+        target: /run/secrets/release-ed25519-public.pem
+        read_only: true
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:5100/health/ready', timeout=3)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 25s
+
+volumes:
+  platform-postgres-data:
+  platform-artifacts:

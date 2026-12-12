@@ -1,0 +1,7 @@
+.env
+*.pem
+*.key
+*.sqlite
+artifacts/
+__pycache__/
+.pytest_cache/

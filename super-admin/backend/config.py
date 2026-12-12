@@ -1,0 +1,25 @@
+import os
+from datetime import timedelta
+
+
+class Config:
+    SECRET_KEY = os.environ.get("SUPER_ADMIN_SECRET_KEY")
+    JWT_SECRET_KEY = os.environ.get("SUPER_ADMIN_JWT_SECRET_KEY")
+    SQLALCHEMY_DATABASE_URI = os.environ.get("SUPER_ADMIN_DATABASE_URL")
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
+    SQLALCHEMY_ENGINE_OPTIONS = {"pool_pre_ping": True}
+    JWT_TOKEN_LOCATION = ["headers"]
+    JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=15)
+    RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "memory://")
+    RATELIMIT_DEFAULT = "100 per hour"
+    RATELIMIT_HEADERS_ENABLED = True
+    PLATFORM_MFA_ENCRYPTION_KEY = os.environ.get("PLATFORM_MFA_ENCRYPTION_KEY")
+    LICENSE_SIGNING_PRIVATE_KEY_FILE = os.environ.get("LICENSE_SIGNING_PRIVATE_KEY_FILE")
+    LICENSE_SIGNING_PUBLIC_KEY_FILE = os.environ.get("LICENSE_SIGNING_PUBLIC_KEY_FILE")
+    RELEASE_SIGNING_PRIVATE_KEY_FILE = os.environ.get("RELEASE_SIGNING_PRIVATE_KEY_FILE")
+    RELEASE_SIGNING_PUBLIC_KEY_FILE = os.environ.get("RELEASE_SIGNING_PUBLIC_KEY_FILE")
+    ARTIFACT_DIRECTORY = os.environ.get("ARTIFACT_DIRECTORY", "/data/artifacts")
+    TELEMETRY_ENABLED = os.environ.get("TELEMETRY_ENABLED", "false").lower() == "true"
+    SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
+    MAX_CONTENT_LENGTH = 100 * 1024 * 1024
+    JSON_SORT_KEYS = False

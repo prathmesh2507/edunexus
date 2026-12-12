@@ -10,3 +10,6 @@
   traversal.
 - License keys use Ed25519 signatures. Never distribute or commit the private key.
 - Configure HTTPS at the reverse proxy and keep database ports private.
+- The standalone platform owner console is a separate service with its own
+  configuration and threat boundary. See [Super Admin security](../super-admin/docs/SECURITY.md);
+  do not reuse institutional credentials or secrets.
