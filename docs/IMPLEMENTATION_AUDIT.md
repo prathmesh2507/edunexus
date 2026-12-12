@@ -1,5 +1,18 @@
 # Implementation Audit
 
+## Latest implementation pass
+
+- Institutional migration head: `b6e4f1a9c203`
+- Super Admin migration head: `d2c8e4a71035`
+- Examination scheduling and publication status implemented.
+- Student requests support profile, leave, document, academic and general workflows.
+- Student mark routes expose only published assessment results.
+- Super Admin platform database/artifact backup metadata and encrypted backup workflows added.
+- Both official Docker images build from source and include matching PostgreSQL 16 client tools.
+- Institutional live PostgreSQL suite passed 51/51 inside the official image.
+- Super Admin live PostgreSQL suite passed 12/12.
+
+
 ## Architecture
 
 The institutional application uses PostgreSQL through SQLAlchemy/Alembic.

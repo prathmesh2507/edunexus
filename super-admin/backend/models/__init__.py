@@ -251,6 +251,35 @@ class PlatformNotification(TimestampMixin, db.Model):
     read_at = db.Column(DateTime(timezone=True))
 
 
+class PlatformBackupRecord(TimestampMixin, db.Model):
+    __tablename__ = "platform_backup_records"
+
+    id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    backup_type = db.Column(String(40), nullable=False)
+    file_path = db.Column(String(600), nullable=False)
+    status = db.Column(String(24), nullable=False, default="started")
+    size_bytes = db.Column(Integer)
+    sha256 = db.Column(String(64))
+    error_message = db.Column(Text)
+    created_by_id = db.Column(
+        Uuid(as_uuid=True),
+        ForeignKey("platform_users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "backup_type IN ('database', 'artifacts')",
+            name="ck_platform_backup_type",
+        ),
+        CheckConstraint(
+            "status IN ('started', 'completed', 'failed')",
+            name="ck_platform_backup_status",
+        ),
+        Index("ix_platform_backups_type_created", "backup_type", "created_at"),
+    )
+
+
 class PlatformAuditLog(db.Model):
     __tablename__ = "platform_audit_logs"
     id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)

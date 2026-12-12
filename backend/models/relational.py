@@ -419,6 +419,10 @@ class Assessment(TimestampMixin, db.Model):
     total_marks = db.Column(Numeric(8, 2), nullable=False)
     due_on = db.Column(Date)
     published_at = db.Column(DateTime(timezone=True))
+    scheduled_at = db.Column(DateTime(timezone=True))
+    duration_minutes = db.Column(Integer)
+    instructions = db.Column(Text)
+    status = db.Column(String(24), nullable=False, default="draft")
 
     __table_args__ = (
         ForeignKeyConstraint(
@@ -994,6 +998,8 @@ class ProfileUpdateRequest(TimestampMixin, db.Model):
     id = db.Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organization_id = db.Column(Uuid(as_uuid=True), nullable=False)
     student_id = db.Column(Uuid(as_uuid=True), nullable=False)
+    request_type = db.Column(String(40), nullable=False, default="profile_update")
+    subject = db.Column(String(240))
     requested_changes = db.Column(JSON, nullable=False)
     status = db.Column(String(24), nullable=False, default="pending")
     reviewed_by_id = db.Column(Uuid(as_uuid=True))

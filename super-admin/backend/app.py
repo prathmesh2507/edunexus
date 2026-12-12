@@ -8,12 +8,16 @@ import re
 import secrets
 import smtplib
 import ssl
+import subprocess
+import tarfile
+import tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 import click
+from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from flask import Flask, current_app, g, jsonify, request, send_file, send_from_directory
@@ -33,6 +37,7 @@ from models import (
     InstitutionSubscription,
     ManagerInvitation,
     PlatformAuditLog,
+    PlatformBackupRecord,
     PlatformLicense,
     PlatformNotification,
     PlatformPermission,
@@ -396,6 +401,14 @@ def create_app(test_config=None):
             raise RuntimeError("TRUSTED_HOSTS must explicitly list allowed host names.")
         if not app.config.get("SESSION_COOKIE_SECURE"):
             raise RuntimeError("Super Admin session cookies must be Secure.")
+        if not app.config.get("REDIS_URL") or app.config["REDIS_URL"].startswith("memory://"):
+            raise RuntimeError("Super Admin production requires Redis-backed rate-limit storage.")
+        if not app.config.get("PLATFORM_BACKUP_ENCRYPTION_KEY"):
+            raise RuntimeError("PLATFORM_BACKUP_ENCRYPTION_KEY is required in production.")
+        try:
+            Fernet(app.config["PLATFORM_BACKUP_ENCRYPTION_KEY"].encode("ascii"))
+        except (UnicodeEncodeError, ValueError):
+            raise RuntimeError("PLATFORM_BACKUP_ENCRYPTION_KEY must be a valid Fernet key.") from None
         if len(app.config["SECRET_KEY"]) < 32 or len(app.config["JWT_SECRET_KEY"]) < 32:
             raise RuntimeError("Super Admin signing secrets must contain at least 32 characters.")
         key_files = (
@@ -409,7 +422,6 @@ def create_app(test_config=None):
         if any(not value or not Path(value).is_file() for value in key_files):
             raise RuntimeError("All external Ed25519 signing key pairs must exist.")
         try:
-            from cryptography.fernet import Fernet
             Fernet(app.config["PLATFORM_MFA_ENCRYPTION_KEY"].encode("ascii"))
             _validate_signing_key_pair(key_files[0], key_files[1], "License signing")
             _validate_signing_key_pair(key_files[2], key_files[3], "Release signing")
@@ -454,6 +466,16 @@ def create_app(test_config=None):
     def ready():
         try:
             db.session.execute(select(1))
+            ratelimit_uri = app.config.get("RATELIMIT_STORAGE_URI") or ""
+            if ratelimit_uri.startswith(("redis://", "rediss://")):
+                import redis
+
+                redis_client = redis.Redis.from_url(
+                    ratelimit_uri,
+                    socket_connect_timeout=2,
+                    socket_timeout=2,
+                )
+                redis_client.ping()
             return {"status": "ready", "database": "platform-postgresql"}
         except Exception:
             app.logger.exception("Control-plane readiness check failed")
@@ -1567,6 +1589,171 @@ def create_app(test_config=None):
         db.session.commit()
         audit("support.message_added", "support_ticket", row.id, metadata={"visibility": visibility})
         return jsonify(_json_model(message, ["id", "ticket_id", "author_user_id", "body", "visibility", "created_at"])), 201
+
+    @app.route("/api/v1/platform-backups", methods=["GET", "POST"])
+    @require_auth()
+    def platform_backups():
+        actor = request_platform_user()
+        if actor.role != "SUPER_MANAGER":
+            return jsonify({"error": "Only Super Managers may manage platform backups"}), 403
+        if request.method == "GET":
+            rows = db.session.scalars(
+                select(PlatformBackupRecord).order_by(PlatformBackupRecord.created_at.desc())
+            ).all()
+            return jsonify(
+                [
+                    _json_model(
+                        row,
+                        [
+                            "id",
+                            "backup_type",
+                            "file_path",
+                            "status",
+                            "size_bytes",
+                            "sha256",
+                            "error_message",
+                            "created_at",
+                        ],
+                    )
+                    for row in rows
+                ]
+            )
+
+        data = request.get_json(silent=True) or {}
+        backup_type = str(data.get("backup_type") or "").strip().lower()
+        if backup_type not in {"database", "artifacts"}:
+            return jsonify({"error": "backup_type must be database or artifacts"}), 400
+        encryption_key = current_app.config.get("PLATFORM_BACKUP_ENCRYPTION_KEY")
+        if not encryption_key:
+            return jsonify({"error": "PLATFORM_BACKUP_ENCRYPTION_KEY is not configured"}), 503
+        try:
+            Fernet(encryption_key.encode("ascii"))
+        except (UnicodeEncodeError, ValueError):
+            return jsonify({"error": "PLATFORM_BACKUP_ENCRYPTION_KEY is invalid"}), 503
+
+        directory = Path(current_app.config["PLATFORM_BACKUP_DIRECTORY"])
+        directory.mkdir(parents=True, exist_ok=True)
+        record = PlatformBackupRecord(
+            backup_type=backup_type,
+            file_path=str(directory / f"{backup_type}-{uuid4().hex}.pending"),
+            status="started",
+            created_by_id=actor.id,
+        )
+        db.session.add(record)
+        db.session.commit()
+        try:
+            if backup_type == "database":
+                database_url = current_app.config["SQLALCHEMY_DATABASE_URI"]
+                parsed = make_url(database_url)
+                if parsed.get_backend_name() != "postgresql":
+                    raise RuntimeError("Platform database backups require PostgreSQL")
+                dump_path = directory / f"{record.id}-platform.dump"
+                env = os.environ.copy()
+                if parsed.password:
+                    env["PGPASSWORD"] = parsed.password
+                command = [
+                    "pg_dump",
+                    "-h",
+                    parsed.host or "127.0.0.1",
+                    "-p",
+                    str(parsed.port or 5432),
+                    "-U",
+                    parsed.username or "",
+                    "-d",
+                    parsed.database or "",
+                    "-Fc",
+                    "-f",
+                    str(dump_path),
+                ]
+                subprocess.run(command, env=env, check=True, timeout=3600)
+                plaintext = dump_path.read_bytes()
+                dump_path.unlink(missing_ok=True)
+            else:
+                artifact_directory = Path(current_app.config["ARTIFACT_DIRECTORY"])
+                artifact_directory.mkdir(parents=True, exist_ok=True)
+                archive_bytes = tempfile.SpooledTemporaryFile(max_size=64 * 1024 * 1024)
+                with tarfile.open(fileobj=archive_bytes, mode="w") as archive:
+                    for artifact in artifact_directory.rglob("*"):
+                        if artifact.is_file():
+                            archive.add(artifact, arcname=artifact.relative_to(artifact_directory).as_posix())
+                archive_bytes.seek(0)
+                plaintext = archive_bytes.read()
+                archive_bytes.close()
+
+            cipher = Fernet(encryption_key.encode("ascii"))
+            encrypted = cipher.encrypt(plaintext)
+            final_path = directory / (
+                f"{record.id}-platform-{backup_type}.enc"
+            )
+            final_path.write_bytes(encrypted)
+            digest = hashlib.sha256(encrypted).hexdigest()
+            record.file_path = str(final_path)
+            record.status = "completed"
+            record.size_bytes = len(encrypted)
+            record.sha256 = digest
+            db.session.commit()
+            audit(
+                "platform.backup_completed",
+                "platform_backup",
+                record.id,
+                metadata={"backup_type": backup_type, "sha256": digest},
+            )
+        except Exception as exc:
+            record.status = "failed"
+            record.error_message = str(exc)[:1000]
+            db.session.commit()
+            audit(
+                "platform.backup_failed",
+                "platform_backup",
+                record.id,
+                result="failed",
+                metadata={"backup_type": backup_type},
+            )
+            current_app.logger.exception("Platform backup failed")
+            return jsonify({"error": "Platform backup failed"}), 500
+        return jsonify(
+            _json_model(
+                record,
+                ["id", "backup_type", "file_path", "status", "size_bytes", "sha256", "created_at"],
+            )
+        ), 201
+
+
+    @app.get("/api/v1/platform-backups/<backup_id>/verify")
+    @require_auth()
+    def platform_backup_verify(backup_id):
+        actor = request_platform_user()
+        if actor.role != "SUPER_MANAGER":
+            return jsonify({"error": "Only Super Managers may verify platform backups"}), 403
+        record = _get(PlatformBackupRecord, backup_id)
+        if not record:
+            return jsonify({"error": "Backup not found"}), 404
+        path = Path(record.file_path)
+        if not path.is_file():
+            return jsonify({"error": "Backup file not found"}), 404
+        encrypted = path.read_bytes()
+        if record.sha256 and hashlib.sha256(encrypted).hexdigest() != record.sha256:
+            return jsonify({"valid": False, "error": "SHA-256 mismatch"}), 409
+        encryption_key = current_app.config.get("PLATFORM_BACKUP_ENCRYPTION_KEY")
+        if not encryption_key:
+            return jsonify({"valid": False, "error": "Encryption key not configured"}), 503
+        try:
+            plaintext = Fernet(encryption_key.encode("ascii")).decrypt(encrypted)
+        except Exception:
+            return jsonify({"valid": False, "error": "Encrypted backup could not be decrypted"}), 409
+        if record.backup_type == "database":
+            valid = plaintext.startswith(b"PGDMP")
+        else:
+            valid = True
+        return jsonify(
+            {
+                "valid": valid,
+                "backup_id": str(record.id),
+                "size_bytes": len(encrypted),
+                "sha256": record.sha256,
+            }
+        ), 200
+
 
     @app.get("/api/v1/platform-users")
     @require_auth()

@@ -25,6 +25,7 @@ from database.initialization import initialize_postgres, seed_platform_records
 from middleware.auth_middleware import role_required
 from models.relational import (
     AcademicPeriod,
+    Assessment,
     AuditEvent,
     BackupRecord,
     Course,
@@ -1730,6 +1731,10 @@ class RelationalAuthTests(unittest.TestCase):
         )
         self.assertEqual(updated_marks.status_code, 200, updated_marks.get_json())
         self.assertEqual(mark.feedback, "Excellent")
+        assessment = db.session.get(Assessment, mark.assessment_id)
+        assessment.status = "published"
+        assessment.published_at = datetime.now(timezone.utc)
+        db.session.commit()
         dashboard = self.client.get("/teacher/dashboard", headers=headers)
         self.assertEqual(dashboard.status_code, 200, dashboard.get_json())
         self.assertEqual(sum(dashboard.get_json()["dashboard"]["marks_distribution"]["values"]), 1)

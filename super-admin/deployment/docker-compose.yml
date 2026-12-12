@@ -43,6 +43,7 @@ services:
       RELEASE_SIGNING_PUBLIC_KEY_FILE: /run/secrets/release-ed25519-public.pem
       MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE: /run/secrets/manager-invitation-ed25519-private.pem
       MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE: /run/secrets/manager-invitation-ed25519-public.pem
+      PLATFORM_BACKUP_DIRECTORY: /data/backups
       PORT: 5100
     ports:
       - "127.0.0.1:${SUPER_ADMIN_HTTP_PORT:-5100}:5100"
@@ -53,6 +54,7 @@ services:
         condition: service_healthy
     volumes:
       - platform-artifacts:/data/artifacts
+      - platform-backups:/data/backups
       - type: bind
         source: ${LICENSE_SIGNING_PRIVATE_KEY_FILE:?Set the host path for the license signing private key}
         target: /run/secrets/license-ed25519-private.pem
@@ -87,3 +89,4 @@ services:
 volumes:
   platform-postgres-data:
   platform-artifacts:
+  platform-backups:

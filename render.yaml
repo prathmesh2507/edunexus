@@ -1,0 +1,187 @@
+services:
+  - type: web
+    runtime: docker
+    name: edunexus-institution-staging
+    region: oregon
+    plan: starter
+    dockerContext: .
+    dockerfilePath: ./backend/Dockerfile
+    autoDeployTrigger: off
+    preDeployCommand: flask db upgrade
+    healthCheckPath: /health/ready
+    disk:
+      name: edunexus-institution-staging-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: DATABASE_BACKEND
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: edunexus-institution-staging-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: edunexus-institution-staging-redis
+          property: connectionString
+      - key: RATELIMIT_STORAGE_URI
+        fromService:
+          type: keyvalue
+          name: edunexus-institution-staging-redis
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: INSTITUTION_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: BACKUP_ENCRYPTION_KEY
+        sync: false
+      - key: MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE
+        sync: false
+      - key: APP_URL
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: UPLOAD_FOLDER
+        value: /data/uploads
+      - key: BACKUP_FOLDER
+        value: /data/backups
+      - key: POSTGRES_BACKUP_DIRECTORY
+        value: /data/backups
+      - key: STORAGE_PROVIDER
+        value: local
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: S3_ACCESS_KEY
+        sync: false
+      - key: S3_SECRET_KEY
+        sync: false
+      - key: S3_REGION
+        value: auto
+      - key: MAIL_SERVER
+        sync: false
+      - key: MAIL_PORT
+        sync: false
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_DEFAULT_SENDER
+        sync: false
+      - key: AUTO_BACKUP_ENABLED
+        value: "false"
+      - key: TELEMETRY_ENABLED
+        value: "false"
+      - key: CONTROL_PLANE_URL
+        sync: false
+
+  - type: web
+    runtime: docker
+    name: edunexus-super-admin-staging
+    region: oregon
+    plan: starter
+    rootDir: super-admin
+    dockerContext: .
+    dockerfilePath: ./backend/Dockerfile
+    autoDeployTrigger: off
+    preDeployCommand: flask db upgrade
+    healthCheckPath: /health/ready
+    disk:
+      name: edunexus-super-admin-staging-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: FLASK_ENV
+        value: production
+      - key: SUPER_ADMIN_DATABASE_URL
+        fromDatabase:
+          name: edunexus-platform-staging-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: edunexus-platform-staging-redis
+          property: connectionString
+      - key: SUPER_ADMIN_SECRET_KEY
+        generateValue: true
+      - key: SUPER_ADMIN_JWT_SECRET_KEY
+        generateValue: true
+      - key: PLATFORM_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: PLATFORM_BACKUP_ENCRYPTION_KEY
+        sync: false
+      - key: LICENSE_SIGNING_PRIVATE_KEY_FILE
+        sync: false
+      - key: LICENSE_SIGNING_PUBLIC_KEY_FILE
+        sync: false
+      - key: RELEASE_SIGNING_PRIVATE_KEY_FILE
+        sync: false
+      - key: RELEASE_SIGNING_PUBLIC_KEY_FILE
+        sync: false
+      - key: MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE
+        sync: false
+      - key: MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE
+        sync: false
+      - key: CONTROL_PLANE_PUBLIC_URL
+        sync: false
+      - key: TRUSTED_HOSTS
+        sync: false
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: ARTIFACT_DIRECTORY
+        value: /data/artifacts
+      - key: PLATFORM_BACKUP_DIRECTORY
+        value: /data/backups
+      - key: MAIL_SERVER
+        sync: false
+      - key: MAIL_PORT
+        sync: false
+      - key: MAIL_USERNAME
+        sync: false
+      - key: MAIL_PASSWORD
+        sync: false
+      - key: MAIL_DEFAULT_SENDER
+        sync: false
+      - key: TELEMETRY_ENABLED
+        value: "false"
+
+  - type: keyvalue
+    name: edunexus-institution-staging-redis
+    region: oregon
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: off
+
+  - type: keyvalue
+    name: edunexus-platform-staging-redis
+    region: oregon
+    plan: free
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: off
+
+databases:
+  - name: edunexus-institution-staging-db
+    databaseName: edunexus_institution_staging
+    region: oregon
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []
+
+  - name: edunexus-platform-staging-db
+    databaseName: edunexus_platform_staging
+    region: oregon
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []

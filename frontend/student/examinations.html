@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Examinations | EduNexus</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/assets/css/admin/theme.css" />
+    <link rel="stylesheet" href="/assets/css/admin/admin.css" />
+  </head>
+  <body data-page-title="EXAMINATIONS" data-page-description="Schedules and published results">
+    <main class="main-content">
+      <section class="section-block card">
+        <h1 class="section-title">Examinations</h1>
+        <p id="examinationStatus" role="status"></p>
+        <div class="table-scroll">
+          <table class="table">
+            <thead><tr><th>Name</th><th>Scheduled</th><th>Duration</th><th>Status</th><th>Instructions</th></tr></thead>
+            <tbody id="studentExaminationRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+    <script src="/assets/js/login-js/auth.js"></script>
+    <script src="/assets/js/student-js/global.js"></script>
+    <script>loadStudentLayout();</script>
+    <script src="/assets/js/student-js/examinations.js"></script>
+  </body>
+</html>

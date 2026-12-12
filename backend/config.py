@@ -225,6 +225,17 @@ def get_config():
             )
         if os.environ["REDIS_URL"].startswith("memory://"):
             raise RuntimeError("Production requires Redis-backed rate-limit storage.")
+        if os.environ.get("STORAGE_PROVIDER", "local").lower() == "s3":
+            missing_storage = [
+                key
+                for key in ("S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY")
+                if not os.environ.get(key)
+            ]
+            if missing_storage:
+                raise RuntimeError(
+                    "S3 storage is missing required environment variables: "
+                    + ", ".join(missing_storage)
+                )
         if urlparse(os.environ["APP_URL"]).scheme.lower() != "https":
             raise RuntimeError("Production APP_URL must use HTTPS.")
         trusted_hosts = [

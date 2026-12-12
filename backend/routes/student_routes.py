@@ -398,6 +398,8 @@ def student_dashboard():
             .filter(
                 Mark.organization_id == student.organization_id,
                 Mark.student_id == student.id,
+                Assessment.status == "published",
+                Assessment.published_at.is_not(None),
             )
             .all()
         )
@@ -652,6 +654,8 @@ def view_marks(course_id=None):
             .filter(
                 Mark.organization_id == student.organization_id,
                 Mark.student_id == student.id,
+                Assessment.status == "published",
+                Assessment.published_at.is_not(None),
             )
         )
         if selected_course:
@@ -712,6 +716,8 @@ def marks_summary():
             .filter(
                 Mark.organization_id == student.organization_id,
                 Mark.student_id == student.id,
+                Assessment.status == "published",
+                Assessment.published_at.is_not(None),
             )
             .order_by(Mark.created_at)
             .all()
@@ -792,6 +798,8 @@ def request_profile_update():
         profile_request = ProfileUpdateRequest(
             organization_id=student.organization_id,
             student_id=student.id,
+            request_type="profile_update",
+            subject="Profile update",
             requested_changes=changes,
             status="pending",
         )
@@ -855,6 +863,82 @@ def get_profile_update_requests():
             }
         ), 200
     return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
+
+
+# --------------------------
+# General Student Requests
+# --------------------------
+@student_bp.route("/requests", methods=["GET", "POST"])
+@jwt_required()
+@role_required("Student")
+def student_requests():
+    from extensions import db
+    from models.relational import ProfileUpdateRequest
+
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+
+    if request.method == "GET":
+        requests = (
+            ProfileUpdateRequest.query.filter_by(
+                organization_id=student.organization_id,
+                student_id=student.id,
+            )
+            .order_by(ProfileUpdateRequest.created_at.desc())
+            .all()
+        )
+        return jsonify(
+            {
+                "requests": [
+                    {
+                        "request_id": str(item.id),
+                        "request_type": item.request_type,
+                        "subject": item.subject or "",
+                        "details": item.requested_changes,
+                        "status": item.status,
+                        "review_notes": item.review_notes or "",
+                        "requested_at": item.created_at.isoformat() if item.created_at else None,
+                        "reviewed_at": item.reviewed_at.isoformat() if item.reviewed_at else None,
+                    }
+                    for item in requests
+                ]
+            }
+        ), 200
+
+    data = request.get_json(silent=True) or {}
+    request_type = str(data.get("request_type") or "").strip().lower()
+    subject = str(data.get("subject") or "").strip()
+    details = data.get("details")
+    if request_type not in {"leave", "document", "academic", "general"}:
+        return jsonify({"error": "request_type must be leave, document, academic, or general"}), 422
+    if not subject:
+        return jsonify({"error": "subject is required"}), 422
+    if not isinstance(details, dict) or not details:
+        return jsonify({"error": "details must be a non-empty object"}), 422
+    safe_details = {
+        str(key)[:80]: str(value).strip()[:2000]
+        for key, value in details.items()
+        if isinstance(key, str) and isinstance(value, (str, int, float, bool))
+    }
+    if not safe_details:
+        return jsonify({"error": "details contain no supported values"}), 422
+    item = ProfileUpdateRequest(
+        organization_id=student.organization_id,
+        student_id=student.id,
+        request_type=request_type,
+        subject=subject[:240],
+        requested_changes=safe_details,
+        status="pending",
+    )
+    db.session.add(item)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Student request creation failed")
+        return jsonify({"error": "Request could not be created"}), 500
+    return jsonify({"status": "ok", "request_id": str(item.id)}), 201
 
 
 # --------------------------
@@ -1086,6 +1170,8 @@ def download_report():
             .filter(
                 Mark.organization_id == student.organization_id,
                 Mark.student_id == student.id,
+                Assessment.status == "published",
+                Assessment.published_at.is_not(None),
             )
             .order_by(Mark.created_at)
             .all()
@@ -1274,6 +1360,59 @@ def download_course_resource(file_id):
 # --------------------------
 # 8️⃣ Get Announcements
 # --------------------------
+@student_bp.route("/examinations", methods=["GET"])
+@jwt_required()
+@role_required("Student")
+def student_examinations():
+    from models.relational import Assessment, Course, Enrollment
+
+    student = _relational_student()
+    if not student:
+        return jsonify({"error": "Student not found"}), 404
+    course_ids = [
+        enrollment.course_id
+        for enrollment in Enrollment.query.filter_by(
+            organization_id=student.organization_id,
+            student_id=student.id,
+            status="active",
+        ).all()
+    ]
+    if not course_ids:
+        return jsonify({"examinations": []}), 200
+    assessments = (
+        Assessment.query.join(
+            Course,
+            (Course.id == Assessment.course_id)
+            & (Course.organization_id == Assessment.organization_id),
+        )
+        .filter(
+            Assessment.organization_id == student.organization_id,
+            Assessment.course_id.in_(course_ids),
+            Assessment.status.in_(["scheduled", "completed", "published"]),
+        )
+        .order_by(Assessment.scheduled_at.desc().nullslast(), Assessment.created_at.desc())
+        .all()
+    )
+    return jsonify(
+        {
+            "examinations": [
+                {
+                    "id": str(item.id),
+                    "name": item.name,
+                    "assessment_type": item.assessment_type,
+                    "course_id": str(item.course_id),
+                    "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+                    "duration_minutes": item.duration_minutes,
+                    "instructions": item.instructions or "",
+                    "status": item.status,
+                    "published_at": item.published_at.isoformat() if item.published_at else None,
+                }
+                for item in assessments
+            ]
+        }
+    ), 200
+
+
 @student_bp.route("/announcements", methods=["GET"])
 @jwt_required()
 @role_required("Student")
@@ -1385,6 +1524,8 @@ def get_performance_analytics():
             .filter(
                 Mark.organization_id == student.organization_id,
                 Mark.student_id == student.id,
+                Assessment.status == "published",
+                Assessment.published_at.is_not(None),
             )
         )
         if selected_course:

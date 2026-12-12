@@ -349,6 +349,12 @@ def manager_dashboard():
         organization_id = getattr(g, "organization_id", None)
         if not organization_id:
             return jsonify({"error": "Manager account has no organization"}), 403
+        from models.relational import (
+            AcademicPeriod,
+            AttendanceRecord,
+            Course,
+            ProfileUpdateRequest,
+        )
         users = User.query.filter_by(organization_id=organization_id)
         stats = {
             "total_departments": OrganizationalUnit.query.filter_by(
@@ -357,11 +363,33 @@ def manager_dashboard():
                 is_active=True,
             ).count(),
             "total_users": users.count(),
+            "total_courses": Course.query.filter_by(
+                organization_id=organization_id,
+                is_active=True,
+            ).count(),
             "admins": users.filter_by(role="Admin").count(),
             "teachers": users.filter_by(role="Teacher").count(),
             "students": users.filter_by(role="Student").count(),
             "librarians": users.filter_by(role="Librarian").count(),
+            "attendance_records": AttendanceRecord.query.filter_by(
+                organization_id=organization_id
+            ).count(),
+            "pending_requests": ProfileUpdateRequest.query.filter_by(
+                organization_id=organization_id,
+                status="pending",
+            ).count(),
         }
+        active_period = (
+            AcademicPeriod.query.filter_by(
+                organization_id=organization_id,
+                status="active",
+            )
+            .order_by(AcademicPeriod.starts_on.desc().nullslast())
+            .first()
+        )
+        stats["active_academic_period"] = (
+            active_period.name if active_period else None
+        )
         return jsonify({"status": "ok", "stats": stats}), 200
     return jsonify({"error": "PostgreSQL backend is unavailable"}), 503
 

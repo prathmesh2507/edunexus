@@ -17,6 +17,11 @@ from cryptography.exceptions import InvalidSignature
 from sqlalchemy import inspect, select
 
 
+def uuid_value(value):
+    from uuid import UUID
+    return UUID(value)
+
+
 TEMP_DIRECTORY = tempfile.TemporaryDirectory(prefix="platform-test-")
 KEY_PATH = Path(TEMP_DIRECTORY.name) / "license-test-key.pem"
 PRIVATE_KEY = Ed25519PrivateKey.generate()
@@ -89,6 +94,8 @@ class ControlPlaneTests(unittest.TestCase):
             "MANAGER_INVITATION_SIGNING_PRIVATE_KEY_FILE": str(INVITATION_PRIVATE_KEY_PATH),
             "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE": str(INVITATION_PUBLIC_KEY_PATH),
             "ARTIFACT_DIRECTORY": str(Path(self.directory.name) / "artifacts"),
+            "PLATFORM_BACKUP_DIRECTORY": str(Path(self.directory.name) / "backups"),
+            "PLATFORM_BACKUP_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
             "TELEMETRY_ENABLED": True,
             "RATELIMIT_ENABLED": False,
         })
@@ -507,9 +514,25 @@ class ControlPlaneTests(unittest.TestCase):
         self.assertEqual(succeeded.status_code, 200, succeeded.get_json())
 
 
-def uuid_value(value):
-    from uuid import UUID
-    return UUID(value)
+    def test_platform_artifact_backup_is_encrypted_and_verifiable(self):
+        headers = self.login()
+        artifact_directory = Path(self.app.config["ARTIFACT_DIRECTORY"])
+        artifact_directory.mkdir(parents=True, exist_ok=True)
+        (artifact_directory / "release.zip").write_bytes(b"platform-artifact-audit")
+        created = self.client.post(
+            "/api/v1/platform-backups",
+            headers=headers,
+            json={"backup_type": "artifacts"},
+        )
+        self.assertEqual(created.status_code, 201, created.get_json())
+        backup_id = created.get_json()["id"]
+        verify = self.client.get(
+            f"/api/v1/platform-backups/{backup_id}/verify",
+            headers=headers,
+        )
+        self.assertEqual(verify.status_code, 200, verify.get_json())
+        self.assertTrue(verify.get_json()["valid"])
+        self.assertGreater(verify.get_json()["size_bytes"], 0)
 
 
 if __name__ == "__main__":

@@ -741,6 +741,19 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                 },
             )
             self.assertEqual(update_marks.status_code, 200, update_marks.get_json())
+            db.session.execute(
+                text(
+                    "UPDATE assessments SET status = 'published', "
+                    "published_at = now() "
+                    "WHERE organization_id = :organization_id "
+                    "AND course_id = :course_id"
+                ),
+                {
+                    "organization_id": organization.id,
+                    "course_id": course.id,
+                },
+            )
+            db.session.commit()
             performance = client.get(
                 f"/teacher/student/{student.public_id}/performance?course_id={course.code}",
                 headers=headers,
@@ -2325,7 +2338,7 @@ class PostgreSQLIntegrationTests(unittest.TestCase):
                         revision = connection.execute(
                             text("SELECT version_num FROM alembic_version")
                         ).scalar_one()
-                        self.assertEqual(revision, "5d8a2c7e4f10")
+                        self.assertEqual(revision, "b6e4f1a9c203")
                         role_count = connection.execute(
                             text("SELECT count(*) FROM roles")
                         ).scalar_one()

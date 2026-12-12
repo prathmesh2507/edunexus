@@ -2,7 +2,7 @@
 from flask import Blueprint, current_app, g, request, jsonify, send_file
 from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
 from middleware.auth_middleware import role_required
-from datetime import datetime
+from datetime import datetime, timezone
 import csv
 import io
 import itertools
@@ -1058,7 +1058,8 @@ def list_update_requests():
                         "requester_id": student.public_id or str(student.id),
                         "requester_name": student.full_name,
                         "department_key": department.code,
-                        "type": "profile_update",
+                        "type": item.request_type,
+                        "subject": item.subject or "",
                         "changes": item.requested_changes,
                         "reason": item.review_notes or "",
                         "status": "Pending",
@@ -1113,6 +1114,31 @@ def approve_request():
         ).first()
         if not student:
             return jsonify({"msg": "Requesting student was not found"}), 404
+        if profile_request.request_type != "profile_update":
+            profile_request.status = "approved"
+            profile_request.reviewed_by_id = admin.id
+            profile_request.reviewed_at = datetime.now(timezone.utc)
+            try:
+                db.session.add(
+                    AuditEvent(
+                        organization_id=admin.organization_id,
+                        actor_id=admin.id,
+                        action="student.request_approved",
+                        outcome="success",
+                        resource_type="profile_update_request",
+                        resource_id=str(profile_request.id),
+                        event_details={
+                            "request_type": profile_request.request_type,
+                            "subject": profile_request.subject,
+                        },
+                    )
+                )
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
+                current_app.logger.exception("Student request approval failed")
+                return jsonify({"msg": "Request could not be approved"}), 500
+            return jsonify({"status": "ok", "msg": "Request approved"}), 200
         changes = profile_request.requested_changes or {}
         allowed_fields = {"full_name", "phone", "address"}
         changes = {
@@ -1443,6 +1469,217 @@ def export_report():
 # -------------------------
 # Admin <-> Teacher messaging (simpler)
 # -------------------------
+@admin_bp.route("/examinations", methods=["GET", "POST"])
+@jwt_required()
+@role_required("Admin")
+def examinations():
+    from uuid import UUID
+    from decimal import Decimal, InvalidOperation
+    from extensions import db
+    from models.relational import Assessment, AuditEvent, Course, Mark
+
+    admin, department = _relational_admin_context()
+    if not admin or not department:
+        return jsonify({"msg": "No department assigned to this admin"}), 403
+
+    if request.method == "GET":
+        assessments = (
+            Assessment.query.join(
+                Course,
+                (Course.id == Assessment.course_id)
+                & (Course.organization_id == Assessment.organization_id),
+            )
+            .filter(
+                Assessment.organization_id == admin.organization_id,
+                Course.department_id == department.id,
+                Assessment.status != "archived",
+            )
+            .order_by(Assessment.scheduled_at.desc().nullslast(), Assessment.created_at.desc())
+            .all()
+        )
+        return jsonify(
+            {
+                "examinations": [
+                    {
+                        "id": str(item.id),
+                        "name": item.name,
+                        "assessment_type": item.assessment_type,
+                        "course_id": str(item.course_id),
+                        "total_marks": str(item.total_marks),
+                        "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+                        "due_on": item.due_on.isoformat() if item.due_on else None,
+                        "duration_minutes": item.duration_minutes,
+                        "instructions": item.instructions or "",
+                        "status": item.status,
+                        "published_at": item.published_at.isoformat() if item.published_at else None,
+                    }
+                    for item in assessments
+                ]
+            }
+        ), 200
+
+    data = request.get_json(silent=True) or {}
+    course_id = data.get("course_id")
+    name = data.get("name")
+    if not course_id or not isinstance(name, str) or not name.strip():
+        return jsonify({"msg": "course_id and name are required"}), 422
+    try:
+        course_uuid = UUID(str(course_id))
+        total_marks = Decimal(str(data.get("total_marks")))
+    except (ValueError, TypeError, InvalidOperation):
+        return jsonify({"msg": "course_id and total_marks must be valid"}), 422
+    if not total_marks.is_finite() or total_marks <= 0:
+        return jsonify({"msg": "total_marks must be positive and finite"}), 422
+    course = Course.query.filter_by(
+        id=course_uuid,
+        organization_id=admin.organization_id,
+        department_id=department.id,
+        is_active=True,
+    ).first()
+    if not course:
+        return jsonify({"msg": "Course not found or unauthorized"}), 404
+    scheduled_at = None
+    if data.get("scheduled_at"):
+        try:
+            scheduled_at = datetime.fromisoformat(str(data["scheduled_at"]).replace("Z", "+00:00"))
+            if scheduled_at.tzinfo is None:
+                scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+        except ValueError:
+            return jsonify({"msg": "scheduled_at must use ISO-8601"}), 422
+    duration = data.get("duration_minutes")
+    if duration is not None:
+        try:
+            duration = int(duration)
+        except (TypeError, ValueError):
+            return jsonify({"msg": "duration_minutes must be a positive integer"}), 422
+        if duration <= 0:
+            return jsonify({"msg": "duration_minutes must be a positive integer"}), 422
+    existing = Assessment.query.filter_by(
+        organization_id=admin.organization_id,
+        course_id=course.id,
+        name=name.strip(),
+    ).first()
+    if existing:
+        return jsonify({"msg": "An examination with this name already exists for the course"}), 409
+    assessment = Assessment(
+        organization_id=admin.organization_id,
+        course_id=course.id,
+        created_by_id=admin.id,
+        name=name.strip(),
+        assessment_type=str(data.get("assessment_type") or "examination").strip().lower(),
+        total_marks=total_marks,
+        scheduled_at=scheduled_at,
+        duration_minutes=duration,
+        instructions=str(data.get("instructions") or "").strip()[:2000],
+        status="scheduled" if scheduled_at else "draft",
+    )
+    db.session.add(assessment)
+    db.session.flush()
+    db.session.add(
+        AuditEvent(
+            organization_id=admin.organization_id,
+            actor_id=admin.id,
+            action="examination.created",
+            outcome="success",
+            resource_type="assessment",
+            resource_id=str(assessment.id),
+        )
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Examination creation failed")
+        return jsonify({"msg": "Examination could not be created"}), 500
+    return jsonify({"status": "ok", "examination_id": str(assessment.id)}), 201
+
+
+@admin_bp.route("/examinations/<examination_id>/publish", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def publish_examination(examination_id):
+    from uuid import UUID
+    from extensions import db
+    from models.relational import Assessment, AuditEvent, Course
+
+    admin, department = _relational_admin_context()
+    if not admin or not department:
+        return jsonify({"msg": "No department assigned to this admin"}), 403
+    try:
+        examination_uuid = UUID(str(examination_id))
+    except (ValueError, TypeError):
+        return jsonify({"msg": "Invalid examination_id"}), 422
+    assessment = (
+        Assessment.query.join(
+            Course,
+            (Course.id == Assessment.course_id)
+            & (Course.organization_id == Assessment.organization_id),
+        )
+        .filter(
+            Assessment.id == examination_uuid,
+            Assessment.organization_id == admin.organization_id,
+            Course.department_id == department.id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not assessment:
+        return jsonify({"msg": "Examination not found or unauthorized"}), 404
+    if assessment.status == "published":
+        return jsonify({"status": "ok", "published": True, "examination_id": str(assessment.id)}), 200
+    assessment.status = "published"
+    assessment.published_at = datetime.now(timezone.utc)
+    db.session.add(
+        AuditEvent(
+            organization_id=admin.organization_id,
+            actor_id=admin.id,
+            action="examination.published",
+            outcome="success",
+            resource_type="assessment",
+            resource_id=str(assessment.id),
+        )
+    )
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Examination publication failed")
+        return jsonify({"msg": "Examination could not be published"}), 500
+    return jsonify({"status": "ok", "published": True, "examination_id": str(assessment.id)}), 200
+
+
+@admin_bp.route("/examinations/<examination_id>/archive", methods=["POST"])
+@jwt_required()
+@role_required("Admin")
+def archive_examination(examination_id):
+    from uuid import UUID
+    from extensions import db
+    from models.relational import Assessment, Course
+
+    admin, department = _relational_admin_context()
+    if not admin or not department:
+        return jsonify({"msg": "No department assigned to this admin"}), 403
+    try:
+        examination_uuid = UUID(str(examination_id))
+    except (ValueError, TypeError):
+        return jsonify({"msg": "Invalid examination_id"}), 422
+    assessment = (
+        Assessment.query.join(Course, Course.id == Assessment.course_id)
+        .filter(
+            Assessment.id == examination_uuid,
+            Assessment.organization_id == admin.organization_id,
+            Course.department_id == department.id,
+        )
+        .with_for_update()
+        .first()
+    )
+    if not assessment:
+        return jsonify({"msg": "Examination not found or unauthorized"}), 404
+    assessment.status = "archived"
+    db.session.commit()
+    return jsonify({"status": "ok", "archived": True}), 200
+
+
 @admin_bp.route("/messages/send", methods=["POST"])
 @jwt_required()
 @role_required("Admin")

@@ -3,3 +3,12 @@
 *.pem
 **/*.key
 **/*.pem
+**/__pycache__
+**/*.pyc
+**/*.pyo
+node_modules
+.venv
+venv
+test-results
+playwright-report
+*.log

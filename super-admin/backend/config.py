@@ -25,6 +25,7 @@ class Config:
     SQLALCHEMY_ENGINE_OPTIONS = _database_engine_options()
     JWT_TOKEN_LOCATION = ["headers"]
     JWT_ACCESS_TOKEN_EXPIRES = timedelta(minutes=15)
+    REDIS_URL = os.environ.get("REDIS_URL", "memory://")
     RATELIMIT_STORAGE_URI = os.environ.get("REDIS_URL", "memory://")
     RATELIMIT_DEFAULT = "100 per hour"
     RATELIMIT_HEADERS_ENABLED = True
@@ -54,6 +55,8 @@ class Config:
     MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD")
     MAIL_DEFAULT_SENDER = os.environ.get("MAIL_DEFAULT_SENDER")
     ARTIFACT_DIRECTORY = os.environ.get("ARTIFACT_DIRECTORY", "/data/artifacts")
+    PLATFORM_BACKUP_DIRECTORY = os.environ.get("PLATFORM_BACKUP_DIRECTORY", "/data/backups")
+    PLATFORM_BACKUP_ENCRYPTION_KEY = os.environ.get("PLATFORM_BACKUP_ENCRYPTION_KEY")
     TELEMETRY_ENABLED = os.environ.get("TELEMETRY_ENABLED", "false").lower() == "true"
     SESSION_COOKIE_SECURE = os.environ.get("SESSION_COOKIE_SECURE", "true").lower() == "true"
     MAX_CONTENT_LENGTH = 100 * 1024 * 1024

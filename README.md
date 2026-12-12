@@ -6,6 +6,19 @@ production database. MongoDB is available only through the isolated optional
 legacy export utility; the application does not connect to MongoDB.
 Flask serves the frontend directly, with no separate frontend build.
 
+## Architecture
+
+EduNexus contains two independent applications:
+
+- **Institutional application:** Flask, SQLAlchemy, PostgreSQL, Redis and
+  vanilla HTML/CSS/JavaScript. It owns institutional academic data, users,
+  uploads and backups.
+- **Super Admin control plane:** separate Flask, PostgreSQL and Redis
+  deployment for platform identities, institutions, licensing, releases,
+  support metadata and platform backups.
+
+The applications must not share academic databases or credentials.
+
 ## Requirements
 
 - Python 3.9 or newer
@@ -59,9 +72,22 @@ Role dashboards are available at `/manager/index.html`, `/admin/index.html`,
 `/teacher/index.html`, `/student/index.html`, and `/librarian/index.html`.
 Public self-registration and direct first-account setup are disabled. The
 signed invitation flow provisions the initial Manager. Manager-only API
-authorization now covers Admin, Teacher, Student, and Librarian provisioning;
-account activation/password-reset flows and bulk student import remain
-incomplete.
+authorization covers Admin, Teacher, Student, and Librarian provisioning,
+and bulk student import supports CSV/XLSX preview and atomic import.
+
+## Super Admin setup
+
+Copy `super-admin/.env.example` to `super-admin/.env`, replace placeholders
+and start the separate stack:
+
+```powershell
+docker compose --env-file super-admin\.env -p edunexus-platform `
+  -f super-admin\deployment\docker-compose.yml up --build -d
+docker compose --env-file super-admin\.env -p edunexus-platform `
+  -f super-admin\deployment\docker-compose.yml exec -T control-plane flask db upgrade
+```
+
+Super Admin migrations reach `d2c8e4a71035`.
 
 ## Configuration
 

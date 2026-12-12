@@ -91,6 +91,16 @@ def create_app(test_config=None):
         try:
             with db.engine.connect() as connection:
                 connection.execute(text("SELECT 1"))
+            ratelimit_uri = app.config.get("RATELIMIT_STORAGE_URI") or ""
+            if ratelimit_uri.startswith(("redis://", "rediss://")):
+                import redis
+
+                redis_client = redis.Redis.from_url(
+                    ratelimit_uri,
+                    socket_connect_timeout=2,
+                    socket_timeout=2,
+                )
+                redis_client.ping()
             return {"status": "ready", "database": "postgresql"}, 200
         except Exception:
             return {"status": "not-ready", "database": "postgresql"}, 503
