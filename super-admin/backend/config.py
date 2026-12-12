@@ -1,5 +1,32 @@
 import os
 from datetime import timedelta
+from sqlalchemy.engine import make_url
+
+
+def _super_admin_database_url():
+    url = os.environ.get("SUPER_ADMIN_DATABASE_URL")
+    if not url:
+        return None
+    if url.startswith("postgres://"):
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if os.environ.get("FLASK_ENV", "development").lower() == "testing":
+        return url
+    try:
+        parsed = make_url(url)
+        if (
+            parsed.get_backend_name() == "postgresql"
+            and parsed.host
+            and parsed.host not in {"localhost", "127.0.0.1", "::1"}
+            and "sslmode" not in parsed.query
+        ):
+            url = parsed.set(
+                query={**dict(parsed.query), "sslmode": "require"}
+            ).render_as_string(hide_password=False)
+    except Exception:
+        return url
+    return url
 
 
 def _database_engine_options():
@@ -20,7 +47,7 @@ class Config:
     TESTING = FLASK_ENV == "testing"
     SECRET_KEY = os.environ.get("SUPER_ADMIN_SECRET_KEY")
     JWT_SECRET_KEY = os.environ.get("SUPER_ADMIN_JWT_SECRET_KEY")
-    SQLALCHEMY_DATABASE_URI = os.environ.get("SUPER_ADMIN_DATABASE_URL")
+    SQLALCHEMY_DATABASE_URI = _super_admin_database_url()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = _database_engine_options()
     JWT_TOKEN_LOCATION = ["headers"]

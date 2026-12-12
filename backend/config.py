@@ -15,9 +15,25 @@ def _database_url():
     else:
         url = os.environ.get("DATABASE_URL")
     if url and url.startswith("postgres://"):
-        return "postgresql+psycopg://" + url[len("postgres://"):]
-    if url and url.startswith("postgresql://"):
-        return "postgresql+psycopg://" + url[len("postgresql://"):]
+        url = "postgresql+psycopg://" + url[len("postgres://"):]
+    elif url and url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    if not url:
+        return url
+    try:
+        from sqlalchemy.engine import make_url
+
+        parsed = make_url(url)
+        if (
+            os.environ.get("FLASK_ENV", "development").lower() != "testing"
+            and parsed.get_backend_name() == "postgresql"
+            and parsed.host
+            and parsed.host not in {"localhost", "127.0.0.1", "::1"}
+            and "sslmode" not in parsed.query
+        ):
+            url = parsed.set(query={**dict(parsed.query), "sslmode": "require"}).render_as_string(hide_password=False)
+    except Exception:
+        return url
     return url
 
 

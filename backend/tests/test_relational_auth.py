@@ -59,6 +59,38 @@ from services.manager_invitation import (
 
 
 class RelationalAuthTests(unittest.TestCase):
+    def test_production_host_header_helper_rejects_unknown_hosts(self):
+        from app import host_is_allowed, normalize_host_header
+
+        hosts = ["institution.example.test", "localhost"]
+        self.assertTrue(host_is_allowed("institution.example.test", hosts))
+        self.assertTrue(host_is_allowed("institution.example.test:5000", hosts))
+        self.assertTrue(host_is_allowed("LOCALHOST", hosts))
+        self.assertFalse(host_is_allowed("other.example.test", hosts))
+        self.assertEqual(normalize_host_header("[::1]:5000"), "::1")
+
+    def test_neon_database_url_preserves_sslmode_and_adds_it_for_external_hosts(self):
+        from config import _database_url
+
+        with patch.dict(
+            os.environ,
+            {
+                "FLASK_ENV": "production",
+                "DATABASE_URL": "postgresql://app:secret@ep-example.neon.tech/appdb",
+            },
+        ):
+            self.assertIn("sslmode=require", _database_url())
+        with patch.dict(
+            os.environ,
+            {
+                "FLASK_ENV": "production",
+                "DATABASE_URL": "postgresql://app:secret@ep-example.neon.tech/appdb?sslmode=verify-full",
+            },
+        ):
+            url = _database_url()
+            self.assertIn("sslmode=verify-full", url)
+            self.assertNotIn("sslmode=require", url)
+
     def test_test_database_url_is_ignored_outside_testing(self):
         with patch.dict(
             os.environ,

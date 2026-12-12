@@ -1,6 +1,6 @@
 # Flask application factory.
 
-from flask import Flask
+from flask import Flask, abort, request
 from flask_cors import CORS
 from sqlalchemy import inspect, select, text
 from sqlalchemy.exc import ArgumentError, SQLAlchemyError
@@ -8,6 +8,33 @@ from sqlalchemy.engine import make_url
 from config import get_config
 from extensions import db, migrate, bcrypt, jwt, limiter
 from utils.backup_scheduler import schedule_backup
+
+
+def normalize_host_header(host_header):
+    if not isinstance(host_header, str):
+        return ""
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        closing = host.find("]")
+        if closing != -1:
+            return host[1:closing]
+    if host.count(":") == 1:
+        name, port = host.rsplit(":", 1)
+        if port.isdigit():
+            host = name
+    return host.rstrip(".")
+
+
+def host_is_allowed(host_header, trusted_hosts):
+    host = normalize_host_header(host_header)
+    if not host:
+        return False
+    allowed = {
+        normalize_host_header(value)
+        for value in (trusted_hosts or [])
+        if normalize_host_header(value)
+    }
+    return host in allowed
 
 
 def auto_backup_job(app):
@@ -80,6 +107,12 @@ def create_app(test_config=None):
     @app.before_request
     def enforce_request_limits():
         # Flask's MAX_CONTENT_LENGTH is enforced before the view executes.
+        if not testing:
+            trusted_hosts = app.config.get("TRUSTED_HOSTS") or []
+            if "*" in trusted_hosts:
+                abort(421)
+            if not host_is_allowed(request.host, trusted_hosts):
+                abort(421)
         return None
 
     @app.get("/health/live")

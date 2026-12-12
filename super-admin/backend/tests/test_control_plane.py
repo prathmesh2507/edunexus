@@ -62,13 +62,34 @@ environment = {
     "MANAGER_INVITATION_SIGNING_PUBLIC_KEY_FILE": str(INVITATION_PUBLIC_KEY_PATH),
 }
 with patch.dict(os.environ, environment):
-    from app import create_app
+    from app import create_app, platform_host_is_allowed, normalize_platform_host_header
     from extensions import bcrypt, db
     from models import InstitutionRegistry, ManagerInvitation, PlatformUser, SubscriptionPlan
     from security.auth import decrypt_mfa_secret, encrypt_mfa_secret, totp
 
 
 class ControlPlaneTests(unittest.TestCase):
+    def test_production_platform_host_header_helper_rejects_unknown_hosts(self):
+        hosts = ["control.example.test", "localhost"]
+        self.assertTrue(platform_host_is_allowed("control.example.test", hosts))
+        self.assertTrue(platform_host_is_allowed("control.example.test:5100", hosts))
+        self.assertTrue(platform_host_is_allowed("LOCALHOST", hosts))
+        self.assertFalse(platform_host_is_allowed("institution.example.test", hosts))
+        self.assertEqual(normalize_platform_host_header("[::1]:5100"), "::1")
+
+    def test_neon_platform_database_url_preserves_sslmode(self):
+        with patch.dict(
+            os.environ,
+            {
+                "FLASK_ENV": "production",
+                "SUPER_ADMIN_DATABASE_URL": "postgresql://platform:secret@ep-example.neon.tech/platformdb",
+            },
+        ):
+            from config import _super_admin_database_url
+
+            url = _super_admin_database_url()
+            self.assertIn("sslmode=require", url)
+
     def test_non_testing_control_plane_rejects_sqlite(self):
         with self.assertRaisesRegex(RuntimeError, "requires its own PostgreSQL database"):
             create_app({

@@ -20,7 +20,7 @@ import click
 from cryptography.fernet import Fernet
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
-from flask import Flask, current_app, g, jsonify, request, send_file, send_from_directory
+from flask import Flask, abort, current_app, g, jsonify, request, send_file, send_from_directory
 from flask.cli import with_appcontext
 from flask_jwt_extended import decode_token
 from sqlalchemy import func, or_, select
@@ -61,6 +61,34 @@ from security.auth import (
     verify_totp,
     effective_permissions,
 )
+
+
+def normalize_platform_host_header(host_header):
+    if not isinstance(host_header, str):
+        return ""
+    host = host_header.strip().lower()
+    if host.startswith("["):
+        closing = host.find("]")
+        if closing != -1:
+            return host[1:closing]
+    if host.count(":") == 1:
+        name, port = host.rsplit(":", 1)
+        if port.isdigit():
+            host = name
+    return host.rstrip(".")
+
+
+def platform_host_is_allowed(host_header, trusted_hosts):
+    host = normalize_platform_host_header(host_header)
+    if not host:
+        return False
+    allowed = {
+        normalize_platform_host_header(value)
+        for value in (trusted_hosts or [])
+        if normalize_platform_host_header(value)
+    }
+    return host in allowed
+
 
 def _json_model(row, fields):
     result = {}
@@ -457,6 +485,15 @@ def create_app(test_config=None):
         response.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'")
         response.headers.setdefault("Cache-Control", "no-store")
         return response
+
+    if not app.config.get("TESTING"):
+        @app.before_request
+        def validate_platform_host():
+            trusted_hosts = app.config.get("TRUSTED_HOSTS") or []
+            if "*" in trusted_hosts:
+                abort(421)
+            if not platform_host_is_allowed(request.host, trusted_hosts):
+                abort(421)
 
     @app.get("/health/live")
     def live():
